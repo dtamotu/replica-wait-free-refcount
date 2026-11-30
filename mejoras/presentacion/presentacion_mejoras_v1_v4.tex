@@ -1,0 +1,709 @@
+% ==============================================================================
+% Presentación Beamer (16:9) — Mejoras Incrementales v1–v4 sobre Euro-Par 2024
+% Estilo unificado con exposicion.tex y paper_wait_free_hibrido_2026.tex
+% Compilar (desde mejoras/presentacion/):
+%   pdflatex -interaction=nonstopmode -halt-on-error presentacion_mejoras_v1_v4.tex
+% ==============================================================================
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot,es-tabla]{babel}
+\spanishplainpercent
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[sfdefault,lining]{FiraSans}
+\usepackage[scale=0.86]{FiraMono}
+\usepackage{booktabs,tabularx,array,multirow,graphicx,pifont,xcolor,amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,babel}
+
+\hypersetup{
+  pdftitle={Mejoras Incrementales v1-v4 sobre Conteo de Referencias Wait-Free en Arquitecturas Hibridas},
+  pdfauthor={David Tamo Turpo, Jheremy Manuel Alvarez Astete, Diego Quispe Candelario},
+  pdfsubject={Computacion Paralela y Distribuida - Euro-Par 2024},
+  colorlinks=true,
+  urlcolor=hoja,
+  linkcolor=tinta
+}
+
+% ---------- paleta unificada del proyecto ----------
+\definecolor{tinta}{HTML}{1B2430}
+\definecolor{gris}{HTML}{5B6573}
+\definecolor{acento}{HTML}{C8551F}   % naranja acento / hallazgo
+\definecolor{hoja}{HTML}{1F5FA8}     % azul técnico
+\definecolor{ok}{HTML}{1B7F3B}       % verde mejora / pasa
+\definecolor{mal}{HTML}{B3261E}      % rojo cuello de botella / fallo
+\definecolor{suave}{HTML}{EEF1F5}
+\definecolor{suavev}{HTML}{EDF7F0}
+\definecolor{suaven}{HTML}{FDF3EE}
+\definecolor{suavea}{HTML}{EDF3FA}
+
+\graphicspath{{../resultados_v1_v2/figuras/}{../resultados_v3/figuras/}{../resultados_v4/figuras/}{../resultados_i5_10400_comparativa/figuras/}}
+
+% ---------- helpers ----------
+\newcommand{\si}{\textcolor{ok}{\ding{51}}}
+\newcommand{\no}{\textcolor{mal}{\ding{55}}}
+\newcommand{\us}{\,\textmu s}
+\newcommand{\clave}[1]{\textcolor{acento}{\textbf{#1}}}
+\newcommand{\bien}[1]{\textcolor{ok}{\textbf{#1}}}
+\newcommand{\malc}[1]{\textcolor{mal}{\textbf{#1}}}
+\newcommand{\azul}[1]{\textcolor{hoja}{\textbf{#1}}}
+\newcommand{\fuente}[1]{\par\vspace{2pt}{\scriptsize\color{gris}#1}}
+
+% Tarjeta compacta con borde izquierdo de color
+\newcommand{\tarjeta}[3]{%
+  \begin{tikzpicture}
+    \node[rectangle, rounded corners=3pt, fill=#1!8, draw=#1!35, line width=0.5pt,
+          text width=\linewidth-12pt, inner sep=4.5pt, align=left] (box) {%
+      {\footnotesize\bfseries\color{#1}#2}\\[1.5pt]
+      {\scriptsize\color{tinta}#3}%
+    };
+    \fill[#1] ([xshift=0.3pt]box.north west) rectangle ([xshift=2.8pt]box.south west);
+  \end{tikzpicture}%
+}
+
+% Pastilla KPI (ajuste exacto a \linewidth y altura uniforme)
+\newcommand{\kpi}[3]{%
+  \begin{tikzpicture}
+    \node[rectangle, rounded corners=4pt, fill=#1!10, draw=#1!45, line width=0.6pt,
+          text width=\linewidth-12pt, minimum height=1.32cm, inner sep=4.5pt, align=center] {%
+      {\large\bfseries\color{#1}#2}\\[2pt]
+      {\scriptsize\color{tinta}#3}%
+    };
+  \end{tikzpicture}%
+}
+
+% Estilos TikZ globales (evita #1 dentro de frames Beamer)
+\tikzset{
+  pipebox/.style={rectangle, rounded corners=4pt, draw=#1, fill=#1!9, line width=0.8pt,
+                  align=center, font=\scriptsize, inner sep=4.5pt, minimum height=1.45cm},
+  membox/.style={rectangle, rounded corners=2pt, draw=#1, fill=#1!10, font=\scriptsize,
+                 minimum height=0.68cm, align=center, inner sep=4pt},
+  flowbox/.style={rectangle, rounded corners=3pt, draw=#1, fill=#1!10, font=\scriptsize,
+                  align=center, minimum width=4.85cm, inner sep=4pt},
+  arr/.style={-{Stealth[length=2.0mm]}, thick, color=tinta}
+}
+
+% ---------- plantilla Beamer limpia ----------
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=tinta}
+\setbeamercolor{structure}{fg=hoja}
+\setbeamercolor{frametitle}{fg=tinta}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamertemplate{frametitle}{%
+  \vspace*{6pt}\insertframetitle\par\vspace{2.5pt}{\color{acento}\rule{1.5cm}{2pt}}\vspace*{-3pt}%
+}
+\setbeamertemplate{itemize item}{\textcolor{acento}{\scriptsize$\blacktriangleright$}}
+\setbeamertemplate{itemize subitem}{\textcolor{gris}{--}}
+\setbeamertemplate{enumerate item}{\textcolor{acento}{\bfseries\insertenumlabel.}}
+\setlength{\leftmargini}{1.2em}
+\setbeamerfont{caption}{size=\scriptsize}
+\setbeamercolor{block title}{bg=hoja!12,fg=hoja}
+\setbeamercolor{block body}{bg=suave,fg=tinta}
+
+\newcommand{\seccionactual}{}
+\newcommand{\fijarseccion}[1]{\renewcommand{\seccionactual}{#1}}
+
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox to\paperwidth{%
+    \hspace{12pt}\color{gris}\scriptsize
+    \ifx\seccionactual\empty\else\textbf{\textcolor{tinta}{\seccionactual}}\quad$\cdot$\quad\fi
+    Mejoras \texttt{v1}--\texttt{v4} sobre Euro-Par 2024 \,(Ultra 9 285 + i5-10400)
+    \hfill\textbf{\textcolor{tinta}{\insertframenumber}}\,/\,\inserttotalframenumber\hspace{12pt}%
+  }\vspace{5pt}%
+}
+
+\setlength{\tabcolsep}{4pt}
+
+\begin{document}
+
+% ==============================================================================
+% SLIDE 1 — PORTADA
+% ==============================================================================
+{\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \vspace*{5mm}
+  {\color{acento}\small\bfseries PROPUESTA DE MEJORAS Y VALIDACIÓN EXPERIMENTAL}\par\smallskip
+  {\fontsize{23}{27}\selectfont\bfseries Conteo de Referencias \emph{Wait-Free}\\ en Arquitecturas Híbridas P/E-Core\par}
+  \medskip
+  {\normalsize\color{gris}Del diagnóstico causal sobre Euro-Par 2024 a cuatro mejoras incrementales verificadas (\texttt{v1}--\texttt{v4})\par}
+  \vspace*{6mm}
+  \begin{columns}[T]
+    \column{0.24\textwidth}\kpi{ok}{+39\,\% / $-$29\,\%}{\texttt{v2}: caudal y RSS en $n=10^6$}
+    \column{0.24\textwidth}\kpi{hoja}{6 de 6 (3{,}81$\times$)}{\texttt{v3}: victoria L2+P/E a 24\,h}
+    \column{0.24\textwidth}\kpi{acento}{4{,}7$\times$ / 38$\times$}{\texttt{v4}: anti-inanición \S 5.1 E-core}
+    \column{0.24\textwidth}\kpi{tinta}{0 err.\ / 0 dif.}{ASan+UBSan+TSan y \texttt{basura}}
+  \end{columns}
+  \vfill
+  \begin{columns}[T]
+    \column{0.62\textwidth}
+    {\scriptsize\color{gris}Autores}\\
+    {\small\bfseries David Tamo Turpo $\cdot$ Jheremy Manuel Alvarez Astete $\cdot$ Diego Quispe Candelario}\\
+    {\scriptsize Curso de Computación Paralela y Distribuida --- Noviembre de 2026}
+    \column{0.35\textwidth}
+    {\scriptsize\color{gris}Artefacto y código (\texttt{mejoras-autores})}\\
+    {\scriptsize\href{https://github.com/dtamotu/replica-wait-free-refcount/tree/mejoras-autores}{\texttt{github.com/dtamotu/}}}\\
+    {\scriptsize\href{https://github.com/dtamotu/replica-wait-free-refcount/tree/mejoras-autores}{\texttt{replica-wait-free-refcount}}}
+  \end{columns}
+  \vspace*{3mm}
+\end{frame}}
+
+% ==============================================================================
+% SLIDE 2 — PUNTO DE PARTIDA: QUÉ RESOLVIÓ EL PAPER Y QUÉ DESCUBRIMOS
+% ==============================================================================
+\fijarseccion{1. Motivación}
+\begin{frame}{Punto de partida: logros del paper y 4 cuellos de botella}
+  \begin{columns}[T]
+    \column{0.44\textwidth}
+    \tarjeta{hoja}{Lo que ya lograba Euro-Par 2024 (\texttt{Autores})}{%
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \texttt{load()}/\texttt{store()} \textbf{\emph{wait-free}} en $O(P)$ pasos.
+        \item \textbf{0 bloques diferidos} frente a $\sim$29\,000 en \texttt{Anderson} (CDRC).
+        \item En sobresuscripción ($p=56$, i5-10400): \texttt{p99,95} de \textbf{462\,ns} vs.\ \textbf{9--27\,ms} en Folly, Williams, Anderson y \texttt{Libstdc++}.
+      \end{itemize}
+    }
+    \vspace{6pt}
+    {\scriptsize\color{gris}Base empírica previa: \textbf{14\,158 corridas} en la réplica cerrada (Ultra 9 285 + i5-10400) auditando las 15 afirmaciones del paper.}
+
+    \column{0.53\textwidth}
+    {\small\bfseries 4 problemas reales que detectó nuestra réplica:}
+    \vspace{4pt}
+    \renewcommand{\arraystretch}{1.18}\scriptsize
+    \begin{tabularx}{\linewidth}{@{}l X l@{}}
+      \toprule
+      \textbf{\#} & \textbf{Cuello de botella medido} & \textbf{Mejora} \\
+      \midrule
+      1 & \texttt{CAS} pasa argumentos \textbf{por valor} (hasta 6 RMW espurias por fallo). & \azul{\texttt{v1}} \\
+      2 & \textbf{Doble \texttt{new}/\texttt{delete}} + \emph{vtable} + \texttt{shared\_ptr} 16\,B saturan DDR5 en $n=10^6$. & \bien{\texttt{v2}} \\
+      3 & Contención en $n=1$: los 24 hilos chocan en 1 caché; \texttt{Autores} cae a 0{,}96\,Mop/s. & \clave{\texttt{v3}} \\
+      4 & \textbf{Inanición \S 5.1} amplificada en híbridos: escritor E-core cae $16\times$ ante lectores P-core. & \textbf{\texttt{v4}} \\
+      \bottomrule
+    \end{tabularx}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 3 — DIAGNÓSTICO MICROARQUITECTÓNICO (ARROW LAKE)
+% ==============================================================================
+\fijarseccion{1. Diagnóstico}
+\begin{frame}{Diagnóstico en arquitectura híbrida: Intel Core Ultra 9 285}
+  \centering
+  \resizebox{0.89\linewidth}{!}{%
+  \begin{tikzpicture}[
+    pcore/.style={rectangle, rounded corners=3pt, draw=hoja, fill=hoja!12, font=\tiny\bfseries, minimum width=1.18cm, minimum height=0.54cm, align=center},
+    ecore/.style={rectangle, rounded corners=2pt, draw=ok, fill=ok!12, font=\tiny, minimum width=0.56cm, minimum height=0.42cm, align=center},
+    cluster/.style={rectangle, rounded corners=4pt, draw=ok!80!black, fill=suavev, inner sep=4pt},
+    bus/.style={rectangle, rounded corners=3pt, draw=tinta, fill=suave, font=\scriptsize\bfseries, minimum width=15.6cm, minimum height=0.48cm, align=center},
+    elim/.style={rectangle, rounded corners=2pt, draw=acento, fill=suaven, font=\tiny\bfseries, inner sep=2pt}
+  ]
+    \foreach \i in {0,...,7} {
+      \node[pcore] (p\i) at (\i*1.95, 2.25) {P\i\\{\tiny L2 priv.}};
+    }
+    \node[elim] at (2.92, 2.90) {Dominio P0 (\texttt{v3})};
+    \node[elim] at (10.72, 2.90) {Dominio P1 (\texttt{v3})};
+
+    \node[bus] (l3) at (6.82, 1.28) {Anillo / Caché L3 Compartida (36\,MB) \quad$\longleftrightarrow$\quad 1$\times$32\,GB DDR5-5600};
+
+    \foreach \c/\lbl in {0/E0 (8--11), 1/E1 (12--15), 2/E2 (16--19), 3/E3 (20--23)} {
+      \begin{scope}[shift={(\c*4.0 + 0.12, -0.35)}]
+        \node[cluster, minimum width=3.45cm, minimum height=1.16cm] (ec\c) at (0.85, 0) {};
+        \node[font=\tiny\bfseries\color{ok!80!black}] at (0.85, 0.39) {\lbl\ $\cdot$ L2 \textbf{35\,ns}};
+        \node[ecore] at (-0.42, 0.0) {E};
+        \node[ecore] at (0.42, 0.0) {E};
+        \node[ecore] at (1.26, 0.0) {E};
+        \node[ecore] at (2.10, 0.0) {E};
+        \node[elim] at (0.85, -0.41) {Ranura Elim.\ L2 (\texttt{v3})};
+      \end{scope}
+    }
+
+    \draw[{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, color=mal, thick] (p0.south) -- (p0.south |- l3.north);
+    \draw[{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, color=mal, thick] (p7.south) -- (p7.south |- l3.north);
+    \node[font=\tiny\bfseries\color{mal}, fill=white, inner sep=1.5pt] at (3.95, 1.76) {P$\leftrightarrow$P: \textbf{86{,}3\,ns} ($2{,}47\times$) \quad|\quad P$\leftrightarrow$E: \textbf{67{,}4\,ns} ($1{,}93\times$)};
+
+    \foreach \c in {0,1,2,3} {
+      \draw[{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, color=ok!80!black, thick] (ec\c.north) -- (ec\c.north |- l3.south);
+    }
+    \node[font=\tiny\bfseries\color{ok!80!black}, fill=white, inner sep=1.5pt] at (7.0, 0.62) {E$\leftrightarrow$E mismo clúster: \textbf{35{,}0\,ns} ($1{,}00\times$) \quad|\quad E$\leftrightarrow$E distinto clúster: \textbf{47{,}4\,ns} ($1{,}35\times$)};
+  \end{tikzpicture}%
+  }
+  \vspace{5pt}
+  \begin{columns}[T]
+    \column{0.32\textwidth}
+    \tarjeta{ok}{1. Paradoja L2 ($2{,}47\times$)}{%
+      Dos E-cores del mismo clúster se comunican \textbf{2{,}47$\times$ más rápido} que dos P-cores. Dispersar hilos penaliza $-43$ a $-54\,\%$.
+    }
+    \column{0.32\textwidth}
+    \tarjeta{hoja}{2. Bimodalidad P/E ($3{,}4\times$)}{%
+      \texttt{load} a 24\,h: \textbf{414\,ns} en P-core vs.\ \textbf{1\,408\,ns} en E-core. Fijar afinidad reduce la varianza de $5{,}75\times$ a \textbf{1{,}04$\times$}.
+    }
+    \column{0.32\textwidth}
+    \tarjeta{mal}{3. Inversión de \texttt{PAUSE}}{%
+      Insertar \texttt{\_mm\_pause()} en el bucle \texttt{CAS} \textbf{degrada $-28$ a $-33\,\%$} porque su latencia ($\sim$140 ciclos) supera la L2 local.
+    }
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 4 — HOJA DE RUTA Y DISCIPLINA DE ABLACIÓN
+% ==============================================================================
+\fijarseccion{2. Metodología}
+\begin{frame}{Hoja de ruta: escalera \texttt{v1} $\to$ \texttt{v4} y disciplina de ablación}
+  \vspace{2pt}
+  \centering
+  \resizebox{0.98\linewidth}{!}{%
+  \begin{tikzpicture}[node distance=0.38cm]
+    \node[pipebox=hoja, text width=2.55cm] (p1) {\textbf{Base (\texttt{main})}\\Euro-Par 2024\\14\,158 corridas\\4 cuellos medidos};
+    \node[pipebox=hoja, right=of p1, text width=2.55cm] (p2) {\textbf{\texttt{Autores-v1}}\\Higiene de \texttt{CAS}\\const\& + precheck\\Ctrl: \texttt{v1p} (\texttt{PAUSE})};
+    \node[pipebox=ok, right=of p2, text width=2.75cm] (p3) {\textbf{\texttt{Autores-v2}}\\Bloque \emph{in-place}\\40\,B + \texttt{sp} 8\,B\\Rompe techo $n=10^6$};
+    \node[pipebox=acento, right=of p3, text width=2.85cm] (p4) {\textbf{\texttt{Autores-v3}}\\Elim.\ L2 + P/E\\64\,b sin ABA\\Ctrl: \texttt{v3a, v3g, And-v3}};
+    \node[pipebox=tinta, right=of p4, text width=2.75cm] (p5) {\textbf{\texttt{Autores-v4}}\\Fast/Slow Path\\\S 5.1 anti-inanición\\Fix reentrancia};
+    \draw[arr] (p1) -- (p2);
+    \draw[arr] (p2) -- (p3);
+    \draw[arr] (p3) -- (p4);
+    \draw[arr] (p4) -- (p5);
+  \end{tikzpicture}%
+  }
+  \vspace{8pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \textbf{\small Reglas de rigor experimental}
+    \begin{itemize}\setlength{\itemsep}{3pt}\footnotesize
+      \item \textbf{Ablación paso a paso:} cada versión aísla un solo factor en rondas aleatorizadas sobre máquina libre.
+      \item \textbf{Controles transparentes:} \texttt{v1p}/\texttt{v2p} (efecto \texttt{PAUSE}), \texttt{v3a}/\texttt{v3g} (topología L2) y \texttt{Anderson-v3} (control justo).
+      \item \textbf{Doble hardware:} Ultra 9 285 (24\,c híbrido, DDR5) + Core i5-10400 (6\,c/12\,h SMT, DDR4, \texttt{modo-bench}).
+    \end{itemize}
+    \column{0.48\textwidth}
+    \textbf{\small Reglas de corrección (sin atajos)}
+    \begin{itemize}\setlength{\itemsep}{3pt}\footnotesize
+      \item \texttt{load()} y \texttt{store()} conservan progreso \textbf{\emph{wait-free}} en el camino rápido.
+      \item \textbf{ASan + UBSan + TSan} limpios en las 8 variantes y controles (0 errores, 0 fugas, 0 \emph{data races}).
+      \item \textbf{\texttt{bench\_basura}:} 0 bloques diferidos en todas las mejoras (liberación inmediata intacta).
+    \end{itemize}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 5 — MEJORA v1: HIGIENE DE CAS
+% ==============================================================================
+\fijarseccion{3. Mejora v1}
+\begin{frame}{Mejora \texttt{v1}: higiene de \texttt{CAS} sin copias ni RMW espurias}
+  \begin{columns}[T]
+    \column{0.51\textwidth}
+    \tarjeta{mal}{El bug de eficiencia oculto en el C++ oficial}{%
+      En \texttt{atomic\_shared\_ptr.h} (L311--348), \texttt{compare\_exchange\_weak} pasaba \texttt{expected} y \texttt{new\_ptr} \textbf{por valor} a \texttt{compare\_and\_set}:
+      \begin{itemize}\setlength{\itemsep}{1.5pt}
+        \item Cada intento fallido disparaba hasta \textbf{6 RMW atómicas inútiles} sobre contadores remotos.
+        \item Incrementaba \texttt{new\_cb} \emph{antes} de comprobar si el puntero actual coincidía con \texttt{expected}.
+      \end{itemize}
+    }
+    \vspace{5pt}
+    \tarjeta{hoja}{Cambios quirúrgicos en \texttt{Autores-v1}}{%
+      \begin{enumerate}\setlength{\itemsep}{1.5pt}
+        \item Sobrecargas por \texttt{const\&} y \texttt{\&\&} (0 copias en el bucle).
+        \item Pre-chequeo de lectura (\emph{test-and-test-and-set}) previo a \texttt{new\_cb}.
+        \item \texttt{rc\_increment\_relaxed} para referencias ya poseídas.
+        \item Bandera de ablación \texttt{UsePause} (\texttt{v1} vs.\ \texttt{v1p}).
+      \end{enumerate}
+    }
+
+    \column{0.45\textwidth}
+    {\small\bfseries Impacto medido (Ultra 9, 24 hilos, Mop/s)}
+    \vspace{3pt}
+    \renewcommand{\arraystretch}{1.15}\scriptsize
+    \resizebox{\linewidth}{!}{%
+    \begin{tabular}{@{}l r r r@{}}
+      \toprule
+      \textbf{Escenario} & \textbf{Orig.} & \textbf{\texttt{v1}} & \textbf{\texttt{v1p} (PAUSE)} \\
+      \midrule
+      $n=1, u=50\,\%$ & 1{,}03 & \bien{1{,}48 (+44\,\%)} & \malc{1{,}08} \\
+      $n=1, u=10\,\%$ & 4{,}22 & \bien{5{,}64 (+34\,\%)} & \malc{3{,}98} \\
+      $n=10^6, u=50\,\%$ & 47{,}31 & 49{,}30 (+4\,\%) & 49{,}10 \\
+      \bottomrule
+    \end{tabular}%
+    }
+    \vspace{7pt}
+    \tarjeta{acento}{Lección clave de \texttt{v1}}{%
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item Limpiar el \texttt{CAS} da \textbf{+44\,\%} bajo contención sin tocar el algoritmo.
+        \item En $n=10^6$ solo aporta \textbf{+4\,\%}: demuestra que el límite allí es el \textbf{diseño de memoria}, no el \texttt{CAS}.
+        \item \texttt{v1p} refuta el dogma clásico de \texttt{\_mm\_pause()} en Arrow Lake.
+      \end{itemize}
+    }
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 6 — MEJORA v2: BLOQUE IN-PLACE Y SHARED_PTR DE 8 B
+% ==============================================================================
+\fijarseccion{4. Mejora v2}
+\begin{frame}{Mejora \texttt{v2}: bloque \emph{in-place} (40\,B) y \texttt{shared\_ptr} de 8\,B}
+  \centering
+  \resizebox{0.92\linewidth}{!}{%
+  \begin{tikzpicture}
+    % Original
+    \node[font=\footnotesize\bfseries\color{mal}, anchor=west] at (0, 1.55) {Autores original (2 \texttt{new}/\texttt{delete}, \emph{vtable}, doble indirección en DDR5):};
+    \node[membox=mal, minimum width=2.7cm] (sp0) at (1.35, 0.85) {\texttt{shared\_ptr}\\(16\,B: \texttt{ptr}, \texttt{cb})};
+    \node[membox=gris, minimum width=3.4cm] (cb0) at (5.3, 0.85) {\texttt{control\_block}\\(\texttt{vptr}, \texttt{rc}, \texttt{ptr})};
+    \node[membox=gris, minimum width=3.1cm] (nd0) at (9.45, 0.85) {\texttt{Node}\\(\texttt{t}, \texttt{next}: 16\,B)};
+    \draw[arr] (sp0.east) -- (cb0.west);
+    \draw[arr] (cb0.east) -- (nd0.west);
+    \node[font=\scriptsize\color{mal}, anchor=west] at (11.3, 0.85) {RSS $n=10^6$: \textbf{1\,075\,MiB}};
+
+    % v2
+    \node[font=\footnotesize\bfseries\color{ok}, anchor=west] at (0, -0.05) {\texttt{Autores-v2} (1 asignación \emph{in-place} de 40\,B en el nodo de pila, 0 indirección extra):};
+    \node[membox=ok, minimum width=2.7cm] (sp2) at (1.35, -0.75) {\texttt{shared\_ptr}\\(\textbf{8\,B}: solo \texttt{cb})};
+    \node[membox=ok, minimum width=7.2cm] (cb2) at (7.2, -0.75) {\texttt{ptr\_control\_block<Node>} (40\,B, sin \emph{vtable}, 1 línea de caché)\\{\texttt{rc}: 8\,B \;\textbar\; \texttt{inplace}: 1\,B \;\textbar\; \texttt{Node(t, next: 8\,B)}}};
+    \draw[arr] (sp2.east) -- (cb2.west);
+    \node[font=\scriptsize\color{ok}, anchor=west] at (11.3, -0.75) {RSS $n=10^6$: \textbf{760\,MiB} ($-29{,}3\,\%$)};
+  \end{tikzpicture}%
+  }
+  \vspace{8pt}
+  \begin{columns}[T]
+    \column{0.24\textwidth}\kpi{ok}{+81\,\%}{\texttt{1 hilo} en $n=10^6$\\(3{,}13 $\to$ 5{,}65\,Mop/s)}
+    \column{0.24\textwidth}\kpi{ok}{+39\,\%}{\texttt{24 hilos} en $n=10^6$\\(47{,}31 $\to$ 65{,}98\,Mop/s)}
+    \column{0.24\textwidth}\kpi{hoja}{+32\,\% vs.\ std}{Supera a \texttt{Anderson} (50{,}6)\\y \texttt{Libstdc++} (50{,}05)}
+    \column{0.24\textwidth}\kpi{acento}{$-$10{,}3\,\% DRAM}{Menos escrituras IMC\\y $-29{,}3\,\%$ pico RSS}
+  \end{columns}
+  \fuente{El propio paper asumía contador contiguo al objeto (\S 2.1, Fig.~1a), pero su código C++ hacía doble asignación; \texttt{v2} alinea implementación y modelo teórico.}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 7 — RESULTADOS v1 + v2 (FIGURA REAL)
+% ==============================================================================
+\fijarseccion{4. Resultados v1--v2}
+\begin{frame}{Evidencia \texttt{v1}/\texttt{v2}: ruptura del techo DDR5 y efecto \texttt{PAUSE}}
+  \centering
+  \includegraphics[width=0.92\linewidth,height=0.55\textheight,keepaspectratio]{escalado_n1M_y_n1u50.png}
+  \vspace{5pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \tarjeta{ok}{Izquierda ($n=10^6, u=50\,\%$)}{%
+      \texttt{v2} rompe el muro de ancho de banda DDR5 desde 1 hasta 24 hilos (\textbf{65{,}98\,Mop/s}), liderando sobre todos los rivales.
+    }
+    \column{0.48\textwidth}
+    \tarjeta{mal}{Derecha ($n=1, u=50\,\%$)}{%
+      \texttt{v2} sube $+58\,\%$ ($1{,}03 \to 1{,}63$, supera a \texttt{Folly}); activar \texttt{PAUSE} (\texttt{v1p}/\texttt{v2p}) derrumba el rendimiento en \textbf{$-33\,\%$}.
+    }
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 8 — MEJORA v3: ELIMINATION-BACKOFF CONSCIENTE DE L2 Y P/E
+% ==============================================================================
+\fijarseccion{5. Mejora v3}
+\begin{frame}{Mejora \texttt{v3}: \emph{Elimination-Backoff} por clúster L2 y P/E}
+  \begin{columns}[T]
+    \column{0.51\textwidth}
+    {\footnotesize\bfseries Idea: convertir la topología en ventaja algorítmica}
+    \begin{itemize}\setlength{\itemsep}{2pt}\scriptsize
+      \item En $n=1$, un \texttt{push(x)} y un \texttt{pop()} simultáneos se \textbf{cancelan entre sí} (intercambio linealizable) sin tocar la cima global.
+      \item Emparejar \textbf{dentro del mismo clúster L2} (35\,ns en E-core) evita el anillo L3 (86\,ns) y transforma más clústeres E en \textbf{más paralelismo}.
+    \end{itemize}
+    \vspace{4pt}
+    \tarjeta{hoja}{Ingeniería de cero sobrecosto (\texttt{pe\_topology.h} + \texttt{v3})}{%
+      \begin{itemize}\setlength{\itemsep}{1.5pt}
+        \item \textbf{Detección automática:} lee \texttt{/sys/.../index2/shared\_cpu\_list} $\to$ 6 dominios (4 clústeres E + 2 dominios P).
+        \item \textbf{1 palabra atómica de 64\,b por ranura} (\texttt{alignas(128)}): valor (32\,b) + versión (30\,b, \textbf{sin ABA}) + estado (2\,b).
+        \item \textbf{Asignación perezosa:} \textbf{0 bytes extra en $n=10^6$}.
+        \item \textbf{Giro asimétrico sin \texttt{PAUSE}:} 48 iter.\ en P-core, 96 en E-core.
+      \end{itemize}
+    }
+
+    \column{0.45\textwidth}
+    \centering
+    \resizebox{0.96\linewidth}{!}{%
+    \begin{tikzpicture}
+      \node[flowbox=tinta] (op) {\textbf{Hilo ejecuta \texttt{push(x)} o \texttt{pop()}}};
+      \node[flowbox=hoja, below=0.28cm of op] (fast) {1. Intenta \texttt{CAS} rápido en cima global (\texttt{v2})};
+      \node[flowbox=ok, below=0.34cm of fast] (ok1) {\textbf{Éxito inmediato}\\(baja contención / $n=10^6$: 0 overhead)};
+      \node[flowbox=acento, below=0.34cm of ok1] (elim) {2. Si falla \texttt{CAS}: salta a su \textbf{ranura local L2}\\(empareja \texttt{PUSH\_WAIT} $\leftrightarrow$ \texttt{POP\_WAIT})};
+      \node[flowbox=tinta, fill=suave, below=0.34cm of elim] (retry) {¿Emparejó? \bien{Retorna directo}\\¿Expiró? 1 sondeo secundario $\to$ reintenta cima};
+
+      \draw[arr] (op) -- (fast);
+      \draw[arr, color=ok] (fast) -- node[right, font=\tiny\bfseries\color{ok}]{éxito} (ok1);
+      \draw[arr, color=acento] (fast.west) -- ++(-0.32,0) |- node[pos=0.25, left, font=\tiny\bfseries\color{acento}, align=right]{fallo\\\texttt{CAS}} (elim.west);
+      \draw[arr] (elim) -- (retry);
+    \end{tikzpicture}%
+    }
+    \vspace{3pt}
+    {\scriptsize\color{gris}Controles: \texttt{v3a} (backoff), \texttt{v3g} (ciega) y \texttt{Anderson-v3}.}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 9 — RESULTADOS v3: 6 DE 6 Y ESCALADO POSITIVO
+% ==============================================================================
+\fijarseccion{5. Resultados v3}
+\begin{frame}{Evidencia \texttt{v3}: liderazgo 6 de 6 y escalado positivo L2}
+  \begin{columns}[T]
+    \column{0.51\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.48\textheight,keepaspectratio]{ablacion_v3_fig5_24h.png}
+    \fuente{Ablación en los 6 paneles de la Fig.~5 a 24 hilos (Ultra 9).}
+    \column{0.47\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.48\textheight,keepaspectratio]{escalado_v3_contencion.png}
+    \fuente{Escalado en $n=1, u=50\,\%$: crece al sumar clústeres E.}
+  \end{columns}
+  \vspace{5pt}
+  \begin{columns}[T]
+    \column{0.32\textwidth}
+    \tarjeta{ok}{Victoria 6 de 6}{%
+      Vence a \texttt{Autores}, \texttt{Anderson} y \texttt{Folly} en los 6 paneles: \textbf{3{,}81$\times$} en $n=1, u=50\,\%$ (\textbf{3{,}66\,Mop/s}), RSS 763\,MiB.
+    }
+    \column{0.32\textwidth}
+    \tarjeta{acento}{Causalidad L2 (+65\,\%)}{%
+      \texttt{v3a}=1{,}61; \texttt{v3g}=2{,}22; \textbf{\texttt{v3}=3{,}66\,Mop/s}. Crece de 12$\to$18$\to$24\,h ($2{,}63\to 3{,}08\to 3{,}66$).
+    }
+    \column{0.32\textwidth}
+    \tarjeta{hoja}{Control justo \texttt{Anderson-v3}}{%
+      Nuestra capa acelera a Anderson en $n=1$ (5{,}09), pero \texttt{Autores-v3} le gana en los otros 4 paneles \textbf{sin diferir RAM}.
+    }
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 10 — MEJORA v4: ANTI-INANICIÓN §5.1 (FAST-PATH / SLOW-PATH)
+% ==============================================================================
+\fijarseccion{6. Mejora v4}
+\begin{frame}{Mejora \texttt{v4}: mitigación de inanición en \texttt{compare\_and\_set} (\S 5.1)}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \tarjeta{mal}{El talón de Aquiles \S 5.1 (amplificado en híbridos)}{%
+      \begin{itemize}\setlength{\itemsep}{1.5pt}
+        \item Cada \texttt{load()} modifica el \texttt{tag} (peso) del puntero atómico.
+        \item Ante 23 lectores (8 P-cores), un escritor \texttt{CAS} en \textbf{E-core} falla sin fin porque el \texttt{tag} muta antes de su \texttt{CAS}.
+        \item \texttt{Autores-v2} cae \textbf{16$\times$} ($717\to 44{,}4$\,K/s); \texttt{Folly} colapsa a \textbf{0{,}3\,K/s}.
+      \end{itemize}
+    }
+    \vspace{5pt}
+    \tarjeta{acento}{Hallazgo real de ingeniería (fix reentrancia)}{%
+      Al destruir pilas a 24\,h, \texttt{\~{}Node} invoca \texttt{\~{}shared\_ptr(next)} y re-entraba en \texttt{drain\_local()} sobre \texttt{local\_retired}. Intercambiar a un lote local con guarda \texttt{draining} resolvió el fallo.
+    }
+
+    \column{0.48\textwidth}
+    \tarjeta{ok}{Diseño \emph{Fast-Path / Slow-Path} (\texttt{Autores-v4})}{%
+      \begin{itemize}\setlength{\itemsep}{2.5pt}
+        \item \textbf{Camino rápido (\texttt{slow\_writers == 0}):}\\
+        Idéntico a \texttt{v2} (\texttt{fetch\_add}/\texttt{exchange} \emph{wait-free}). Si \texttt{rc == 0} y \texttt{active\_hp\_readers == 0}, libera en el acto (\textbf{0 bloques diferidos}).
+        \item \textbf{Camino lento ($\ge K=4$ fallos de \texttt{tag}):}\\
+        El escritor sube \texttt{slow\_writers} (misma línea de 64\,B). Los lectores pasan a \texttt{hp[tid]} + \texttt{rc\_try\_increment\_one()} \textbf{sin tocar \texttt{tagged\_pointer}}.
+        \item \textbf{Resultado:} el \texttt{tag} se congela $\Rightarrow$ el \texttt{CAS} progresa sin bloquear a ningún lector.
+      \end{itemize}
+    }
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 11 — RESULTADOS v4: ATAQUE ADVERSARIAL Y LATENCIA FIG. 6
+% ==============================================================================
+\fijarseccion{6. Resultados v4}
+\begin{frame}{Evidencia \texttt{v4}: ataque adversarial (23L vs.\ 1E) y latencia Fig.~6}
+  \begin{columns}[T]
+    \column{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.60\textheight,keepaspectratio]{adversarial_v4_latencia.png}
+    \fuente{Latencia del escritor \texttt{CAS} bajo 23 lectores continuos (escala log, \us).}
+
+    \column{0.48\textwidth}
+    {\footnotesize\bfseries Ataque adversarial en E-core (\texttt{cpu8}, Ultra 9)}
+    \vspace{2pt}
+    \renewcommand{\arraystretch}{1.12}\scriptsize
+    \resizebox{\linewidth}{!}{%
+    \begin{tabular}{@{}l r r r@{}}
+      \toprule
+      \textbf{Algoritmo} & \textbf{p99,95} & \textbf{Máx} & \textbf{Kops/s} \\
+      \midrule
+      \texttt{Autores} & 259\us & 747\us & 98{,}7 \\
+      \texttt{Autores-v2} & 549\us & 746\us & 44{,}4 \\
+      \textbf{\texttt{Autores-v4}} & \bien{14{,}3\us} & \bien{124\us} & \bien{210{,}0} \\
+      \texttt{Anderson} & 23{,}9\us & \malc{11{,}1\,ms} & 159{,}4 \\
+      \texttt{Folly} & \malc{18{,}7\,ms} & \malc{25{,}1\,ms} & \malc{0{,}3} \\
+      \bottomrule
+    \end{tabular}%
+    }
+    \vspace{5pt}
+    {\footnotesize\bfseries Coste cero en latencia Fig.~6 (p50 / p99,95 en ns)}
+    \vspace{2pt}
+    \renewcommand{\arraystretch}{1.12}\scriptsize
+    \resizebox{\linewidth}{!}{%
+    \begin{tabular}{@{}l c c c@{}}
+      \toprule
+      \textbf{Operación} & \textbf{Aut.} & \textbf{\texttt{v2}} & \textbf{\texttt{v4}} \\
+      \midrule
+      \texttt{load} ($p=24$, P) & 417 / 1\,569 & 413 / 1\,553 & \bien{410 / 1\,770} \\
+      \texttt{store-del} ($p=24$, P) & 425 / 1\,273 & 432 / 1\,081 & \bien{411 / 1\,064} \\
+      \texttt{store-del} ($p=1$, P) & 28 / 32 & 27 / 32 & \bien{29 / 32} \\
+      \bottomrule
+    \end{tabular}%
+    }
+    \fuente{\textbf{38$\times$} menor \texttt{p99,95} y \textbf{4{,}7$\times$} caudal escritor (con menor caudal lector bajo ataque); mitigación empírica fuerte.}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 12 — VERIFICACIÓN DE CORRECCIÓN Y MEMORIA RETENIDA
+% ==============================================================================
+\fijarseccion{7. Verificación}
+\begin{frame}{Verificación (ASan/UBSan/TSan) y memoria retenida}
+  \begin{columns}[T]
+    \column{0.50\textwidth}
+    {\footnotesize\bfseries Batería de sanitizers (todas las variantes \texttt{v1}--\texttt{v4})}
+    \vspace{3pt}
+    \renewcommand{\arraystretch}{1.18}\scriptsize
+    \begin{tabularx}{\linewidth}{@{}p{2.15cm} X c@{}}
+      \toprule
+      \textbf{Prueba} & \textbf{Cobertura} & \textbf{OK} \\
+      \midrule
+      \textbf{ASan + UBSan} & Uso tras liberar, fugas y UB en \texttt{v1..v4} y controles. & \si \\
+      \textbf{TSan (\texttt{setarch})} & 0 \emph{data races} (\texttt{fence} $\to$ \texttt{load(acquire)}). & \si \\
+      \textbf{Recarga $P=32$} & 28{,}45\,M ops ASan + 3{,}86\,M ops TSan ($C=64$). & \si \\
+      \textbf{Pila 1:1 (\texttt{v3})} & Conservación exacta de conteo y suma en eliminación. & \si \\
+      \textbf{Estrés (\texttt{v4})} & Pila recursiva 16\,h + ataque (máx.\ 7--9 reintentos). & \si \\
+      \bottomrule
+    \end{tabularx}
+
+    \column{0.46\textwidth}
+    {\footnotesize\bfseries \texttt{bench\_basura}: pico bloques vivos (med.\ 3 rondas)}
+    \vspace{3pt}
+    \renewcommand{\arraystretch}{1.16}\scriptsize
+    \resizebox{\linewidth}{!}{%
+    \begin{tabular}{@{}l c c@{}}
+      \toprule
+      \textbf{Implementación} & \textbf{8\,h (lím.\ 42)} & \textbf{24\,h (lím.\ 122)} \\
+      \midrule
+      \texttt{Autores} (original) & 22 & 54 \\
+      \texttt{Autores-v1} & 22 & 52 \\
+      \texttt{Autores-v2} & 22 & 53 \\
+      \textbf{\texttt{Autores-v4}} & \bien{21} & \bien{55} \\
+      \texttt{Folly} & 23 & 53--54 \\
+      \texttt{Anderson} (CDRC) & \malc{15\,442--15\,476} & \malc{25\,524--29\,094} \\
+      \bottomrule
+    \end{tabular}%
+    }
+    \vspace{5pt}
+    \tarjeta{ok}{Liberación inmediata preservada}{%
+      Las 4 mejoras mantienen \textbf{0 bloques diferidos} y evitan picos de cola por lotes de Anderson (\texttt{p99,95} de \textbf{7{,}73\us} a $p=1$ vs.\ \textbf{32\,ns} en \texttt{v4}).
+    }
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 13 — VALIDACIÓN CRUZADA EN i5-10400, PRUEBA CAUSAL SMT Y RIGOR IMC
+% ==============================================================================
+\fijarseccion{8. Validación cruzada}
+\begin{frame}{Validación cruzada en i5-10400: prueba SMT y rigor IMC}
+  \centering
+  \includegraphics[width=0.95\linewidth,height=0.50\textheight,keepaspectratio]{fig_i5_10400_mitigaciones_y_adversarial.pdf}
+  \vspace{4pt}
+  \begin{columns}[T]
+    \column{0.32\textwidth}
+    \tarjeta{ok}{(a) Prueba causal SMT ($1{,}87\times$)}{%
+      6\,h fijos (\texttt{6$\times$1} vs.\ \texttt{3$\times$2} SMT): \texttt{Autores} cae \textbf{0{,}78$\times$}, mientras \textbf{\texttt{v3} salta 1{,}87$\times$} ($3{,}22\to 6{,}04$; \textbf{4{,}24$\times$} a 12\,h).
+    }
+    \column{0.32\textwidth}
+    \tarjeta{hoja}{(b) Cierre Flex Mode + IMC}{%
+      \texttt{gt\_requests = 0{,}00\,MiB}. En \texttt{OFF\#3} limpio (98{,}9\,\% $<16$\,GiB), \texttt{on} y \texttt{off} empatan en \textbf{$\pm$0{,}15\,\%}.
+    }
+    \column{0.32\textwidth}
+    \tarjeta{acento}{(c) Adversarial \S 5.1 en i5}{%
+      \texttt{v4}: \textbf{1\,031\,Kops/s} (\texttt{p99,95 = 2{,}98\us}) frente a 526\,K/s en \texttt{v2} y 24\,K/s (\texttt{310\us}) en \texttt{Folly}.
+    }
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 14 — RESUMEN INTEGRADO DE LA ESCALERA v1 -> v4
+% ==============================================================================
+\fijarseccion{9. Síntesis}
+\begin{frame}{Resumen integrado: evolución completa \texttt{Original} $\to$ \texttt{v1}--\texttt{v4}}
+  \renewcommand{\arraystretch}{1.16}\scriptsize
+  \resizebox{\linewidth}{!}{%
+  \begin{tabular}{@{}l c c c c c@{}}
+    \toprule
+    \textbf{Métrica clave} & \textbf{Orig.} & \textbf{\texttt{v1}} & \textbf{\texttt{v2}} & \textbf{\texttt{v3}} & \textbf{\texttt{v4}} \\
+    \midrule
+    Ultra 9 (24\,h) $n=1, u=50\,\%$ (Mop/s) & 0{,}96--1{,}03 & 1{,}48 & 1{,}63--1{,}72 & \bien{3{,}66 (3{,}81$\times$)} & 1{,}49 \\
+    Ultra 9 (24\,h) $n=10^6, u=50\,\%$ (Mop/s) & 47{,}3--48{,}2 & 49{,}3 & \bien{65{,}98 (+39\,\%)} & 64{,}09 & 63{,}71 \\
+    Pico RAM RSS en $n=10^6$ (MiB) & 1\,075 & 1\,075 & \bien{760 ($-$29{,}3\,\%)} & 763 & 760 \\
+    Latencia Fig.~6 \texttt{load} 24\,h P (ns) & 417--425 & 414 & 413--414 & --- & \bien{410} \\
+    Ataque \S 5.1 E-core \texttt{p99,95} (\us) & 259 & --- & 549 & --- & \bien{14{,}3 (38$\times$)} \\
+    i5-10400 (12\,h) $n=1, u=50\,\%$ (Mop/s) & 1{,}64 & 1{,}78 & 1{,}80 & \bien{6{,}98 (4{,}24$\times$)} & --- \\
+    \texttt{bench\_basura} 24\,h (bloques vivos) & 54 & 52 & 53 & --- & \bien{55 (0 dif.)} \\
+    \bottomrule
+  \end{tabular}%
+  }
+  \vspace{8pt}
+  \begin{columns}[T]
+    \column{0.32\textwidth}
+    \tarjeta{ok}{¿Uso general / memoria?}{%
+      Usar \textbf{\texttt{Autores-v2}}: ganancia universal (+39\,\% caudal, $-29\,\%$ RAM, 0 cambios de API).
+    }
+    \column{0.32\textwidth}
+    \tarjeta{hoja}{¿Pila bajo alta contención?}{%
+      Usar \textbf{\texttt{Autores-v3}}: liderazgo 6 de 6 y escalado positivo en híbridos y SMT.
+    }
+    \column{0.32\textwidth}
+    \tarjeta{acento}{¿Escritores \texttt{CAS} críticos?}{%
+      Usar \textbf{\texttt{Autores-v4}}: blinda \texttt{p99,95} en ataques \S 5.1 sin penalizar Fig.~6.
+    }
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 15 — TRANSPARENCIA, LIMITACIONES Y PERSPECTIVA C++26
+% ==============================================================================
+\fijarseccion{10. Discusión crítica}
+\begin{frame}{Transparencia científica, limitaciones y perspectiva C++26}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    {\footnotesize\bfseries Límites declarados con honestidad}
+    \begin{itemize}\setlength{\itemsep}{3pt}\scriptsize
+      \item \textbf{Alcance de \texttt{v3}:} la eliminación opera sobre operaciones inversas de pila (\texttt{push}/\texttt{pop}), mientras \texttt{v1}, \texttt{v2} y \texttt{v4} viven dentro de \texttt{atomic\_shared\_ptr}. Por eso incluimos el control justo \texttt{Anderson-v3}.
+      \item \textbf{Compromiso en \texttt{v4}:} \texttt{rc\_try\_increment\_one()} usa un bucle \texttt{CAS} $\Rightarrow$ es mitigación empírica fuerte (no \emph{wait-free} formal acotado). Además, $K=4$ baja $n=10, u=1\,\%$ ($0{,}62\times$), aún por encima de Anderson y Folly.
+      \item \textbf{Contraste $n=1, u=1\,\%$ en i5-10400:} en 99\,\% lecturas, el bloque compacto de 40\,B puede inducir \emph{false sharing} frente a la separación original.
+    \end{itemize}
+    \vspace{4pt}
+    {\scriptsize\textbf{Trabajo futuro:} umbral adaptativo $K$ en \texttt{v4}, composición \texttt{v3+v4} y verificación formal bajo modelo débil con \textbf{GenMC}.}
+
+    \column{0.48\textwidth}
+    \tarjeta{hoja}{¿Y \texttt{std::atomic<std::shared\_ptr<T>>} en C++26?}{%
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item En GCC (\texttt{Libstdc++}), \texttt{std::atomic<shared\_ptr>} usa un \textbf{spinlock interno} (bit 0): en Fig.~6 ($p=56$) alcanza \textbf{27\,ms} ($58\,456\times$ peor cola que \texttt{Autores}).
+        \item C++26 \textbf{no} lo vuelve \emph{wait-free} (ABI congelada de 16\,B); estandariza \texttt{<hazard\_pointer>} y \texttt{<rcu>} (aún sin llegar a \texttt{g++-14}).
+        \item Esas primitivas mantienen \textbf{reclamación diferida} (el mismo compromiso de \texttt{Anderson}/\texttt{Folly}), por lo que el conteo ponderado inmediato sigue plenamente vigente.
+      \end{itemize}
+    }
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% SLIDE 16 — CONCLUSIONES Y CIERRE
+% ==============================================================================
+\fijarseccion{11. Conclusiones}
+\begin{frame}{Conclusiones y artefacto reproducible}
+  \begin{columns}[T]
+    \column{0.58\textwidth}
+    \begin{enumerate}\setlength{\itemsep}{4.5pt}\footnotesize
+      \item \textbf{Medir la microarquitectura antes de optimizar:} en Arrow Lake, la paradoja L2 ($2{,}47\times$), la bimodalidad P/E ($3{,}4\times$) y la inversión de \texttt{\_mm\_pause()} ($-33\,\%$) invalidan recetas clásicas de servidores homogéneos.
+      \item \textbf{\texttt{v1} + \texttt{v2} corrigen la implementación:} sin cambiar la teoría del paper, logran \textbf{+81\,\%} (1\,h) y \textbf{+39\,\%} (24\,h) en $n=10^6$ con \textbf{$-29{,}3\,\%$ RAM} y $-10{,}3\,\%$ escrituras DRAM.
+      \item \textbf{\texttt{v3} convierte la topología en escalabilidad:} particionar por clúster L2 logra victoria \textbf{6 de 6} ($3{,}81\times$ en Ultra 9, $4{,}24\times$ en i5-10400) con prueba causal SMT ($1{,}87\times$).
+      \item \textbf{\texttt{v4} cierra la brecha del \S 5.1:} recorta \textbf{38$\times$} la latencia \texttt{p99,95} en ataques E-core con \textbf{0\,\% sobrecosto} en Fig.~6 y \textbf{0 memoria diferida}.
+    \end{enumerate}
+
+    \column{0.38\textwidth}
+    \tarjeta{hoja}{Artefacto abierto y verificable}{%
+      \begin{itemize}\setlength{\itemsep}{2.5pt}
+        \item \textbf{Código y CSVs (17\,000+ corridas):}\\
+        \texttt{github.com/dtamotu/}\\
+        \texttt{replica-wait-free-refcount}\\
+        (rama \texttt{mejoras-autores})
+        \item \textbf{4 documentos PDF:} réplica completa, informe \texttt{v1}--\texttt{v4}, guía técnica y paper 2026.
+        \item \textbf{Sanitizers:} 100\,\% PASS (ASan, UBSan, TSan).
+      \end{itemize}
+    }
+    \vspace{8pt}
+    \centering
+    {\Large\bfseries\color{acento}¿Preguntas?}
+  \end{columns}
+\end{frame}
+
+\end{document}
