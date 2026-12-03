@@ -6,7 +6,8 @@
 //   [1A] Paso por referencia (const& / &&), pre-chequeo perezoso antes de tocar new_cb,
 //        rc_increment_relaxed cuando hay referencia viva, guardia de auto-asignación y
 //        ablación opcional con _mm_pause().
-//   [1B] Bloque de control in-place sin vtable (Dimov & Dawes N2351; Anderson et al. PLDI 2022;
+//   [1B] Bloque de control in-place (el original tampoco usa vtable; lo que cambia es la
+//        reserva única) (Dimov & Dawes N2351; Anderson et al. PLDI 2022;
 //        de Wolff et al. Euro-Par 2024 §2.1 Fig. 1a):
 //          - make_shared<T>() hace UNA sola reserva contigua (reference_count + T en la misma
 //            línea de caché de 64 B), eliminando el doble new/delete y el pointer chasing.
@@ -303,7 +304,13 @@ class atomic_shared_ptr {
 
     constexpr uint64_t delta = ConsumeNew ? (kCombinedCount - 1) : kCombinedCount;
     if (new_cb != nullptr) {
-      if (success_order == std::memory_order_relaxed) {
+      // Corrección 2026-12-02: si el CAS de publicación no tiene semántica release
+      // (relaxed, consume o acquire), el incremento debe ser acquire para que no se
+      // reordene después de publicar new_cb. Antes solo se cubría relaxed; con acquire
+      // el incremento relaxed podía quedar detrás del CAS en ARM64 / modelo C++.
+      // bench_stack usa seq_cst, así que las mediciones no pasan por esta rama.
+      if (success_order == std::memory_order_relaxed || success_order == std::memory_order_consume ||
+          success_order == std::memory_order_acquire) {
         new_cb->rc_increment_acquire(delta);
       } else {
         new_cb->rc_increment_relaxed(delta);

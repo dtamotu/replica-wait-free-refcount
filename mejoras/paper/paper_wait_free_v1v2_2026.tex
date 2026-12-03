@@ -1,0 +1,493 @@
+% ==============================================================================
+% Versión corregida del paper, solo con Autores-v1 y Autores-v2.
+% Aplica las correcciones de CONTRASTE_revisiones.md (§6 y §6b). Las tablas se
+% generan con generar_tablas_v1v2.py y las figuras nuevas con generar_figuras_v1v2.py.
+% Compilación (desde mejoras/paper/):  latexmk -pdf paper_wait_free_v1v2_2026.tex
+% ==============================================================================
+\documentclass[10pt,twocolumn,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot,es-tabla]{babel}
+\spanishplainpercent
+\usepackage{geometry}
+\geometry{top=1.9cm,bottom=2.0cm,left=1.65cm,right=1.65cm,columnsep=0.6cm}
+\usepackage[expansion=false]{microtype}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{graphicx,float}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{balance}
+\usepackage{cite}
+\usepackage{xurl}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\usepackage{hyperref}
+
+\definecolor{tinta}{HTML}{1B2430}
+\definecolor{gris}{HTML}{5B6573}
+\definecolor{acento}{HTML}{C8551F}
+\definecolor{azul}{HTML}{1F5FA8}
+\definecolor{ok}{HTML}{1B7F3B}
+\definecolor{mal}{HTML}{B3261E}
+\definecolor{suave}{HTML}{F2F5F9}
+\definecolor{suavev}{HTML}{EDF7F0}
+\definecolor{suaven}{HTML}{FDF3EE}
+
+% Metadatos sin datos personales: los autores figuran solo en el texto visible.
+\hypersetup{
+  colorlinks=true, linkcolor=azul, urlcolor=azul, citecolor=azul,
+  pdftitle={Conteo de referencias wait-free en un procesador hibrido: replica y dos mejoras de implementacion del artefacto C++},
+  pdfauthor={}, pdfcreator={LaTeX}, pdfproducer={LaTeX}, pdfsubject={}, pdfkeywords={}
+}
+
+\captionsetup{font=footnotesize,labelfont=bf}
+\renewcommand{\arraystretch}{1.12}
+\graphicspath{{figuras_v1v2/}{../resultados_v1_v2/figuras/}}
+\input{tablas_v1v2}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\scriptsize\color{gris}Conteo de referencias \emph{wait-free} en un procesador híbrido: réplica y dos mejoras}
+\fancyhead[R]{\scriptsize\color{gris}Tamo Turpo, Alvarez Astete \& Quispe Candelario (2026)}
+\fancyfoot[C]{\scriptsize\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\begin{document}
+\emergencystretch=1.6em
+
+\twocolumn[{%
+\begin{@twocolumnfalse}
+\begin{center}
+  {\small\color{acento}\textbf{ARTÍCULO DE INVESTIGACIÓN Y REPRODUCIBILIDAD EXPERIMENTAL}}\\[4pt]
+  {\LARGE\bfseries Conteo de referencias \emph{wait-free} en un procesador híbrido:\\
+  réplica y dos mejoras de implementación del artefacto C++}\\[8pt]
+  {\normalsize David Tamo Turpo \quad$\cdot$\quad Jheremy Manuel Alvarez Astete \quad$\cdot$\quad Diego Quispe Candelario}\\[3pt]
+  {\footnotesize Curso de Computación Paralela y Distribuida --- Diciembre de 2026}\\
+  {\footnotesize Réplica base (\texttt{main}): \url{https://github.com/davichiacustico-ux/replica-wait-free-refcount} \quad|\quad Mejoras (\texttt{mejoras-autores}): \url{https://github.com/dtamotu/replica-wait-free-refcount/tree/mejoras-autores}}
+\end{center}
+\vspace{4pt}
+
+\begin{quote}
+\small
+\textbf{Resumen---}El algoritmo de de Wolff et al.\ (Euro-Par 2024) resuelve la carrera \emph{read-reclaim} del conteo de referencias con \texttt{load} y \texttt{store} \emph{wait-free} y sin reclamación diferida. Replicamos su artefacto en un Intel Core Ultra 9 285 híbrido (8 P-cores y 16 E-cores en cuatro clústeres L2) y en un Core i5-10400 homogéneo, y evaluamos dos modificaciones del código C++ que no cambian el algoritmo. \texttt{v1} pasa los punteros por referencia en \texttt{compare\_and\_set} y comprueba el puntero antes de reservar peso. \texttt{v2} guarda el contador y el objeto en una sola reserva, como ya hace la versión Rust de los mismos autores. En el panel $n=10^6$, \texttt{v2} eleva el caudal un 39\,\% frente al código original medido en la misma campaña ---un 21\,\% frente a la réplica, cuya línea base salió más alta--- y reduce la memoria residente un 29\,\%. Esto indica que la falta de liderazgo del artefacto en ese panel se debe a la implementación y no al algoritmo. Las mejoras no son universales: con lecturas concentradas sobre una sola pila, \texttt{v2} rinde un 36\,\% menos que el original en el i5, \texttt{v1} empeora en ambas máquinas y ninguna de las dos alcanza a Anderson en los paneles de contención alta. Además, con el escritor en un E-core, \texttt{v2} agrava la inanición de \texttt{compare\_and\_set}. Documentamos también cómo la topología híbrida afecta a la medición: sin fijar la afinidad, las latencias mezclan dos distribuciones. Por último, proponemos sin evaluarlo un camino lento que mitiga esa inanición y explicamos qué garantías costaría.
+\end{quote}
+\vspace{6pt}
+\end{@twocolumnfalse}
+}]
+
+% ==============================================================================
+\section{Introducción}\label{sec:intro}
+% ==============================================================================
+
+El conteo de referencias~\cite{collins1960refcount} (\texttt{std::shared\_ptr} en C++~\cite{sutter2014atomic}) libera cada objeto en cuanto deja de usarse, sin las pausas ni la memoria acumulada de los esquemas basados en épocas o punteros de riesgo~\cite{michael2004hazard,kim2024epochs}. Pero cuando el puntero compartido vive en una celda atómica aparece la carrera \emph{read-reclaim}: un lector puede leer la dirección de un objeto justo antes de que un escritor lo reemplace y lo libere, y acceder después a memoria liberada~\cite{chen2023uaf}.
+
+De Wolff, Anderson, Keller y Seletskiy~\cite{dewolff2024waitfree} resolvieron esa carrera con \texttt{load()} y \texttt{store()} \emph{wait-free}~\cite{herlihy1991waitfree}, combinando el conteo ponderado~\cite{bevan1987weighted,watson1987weighted} con una recarga de peso acotada en $O(P)$ pasos ($P$ = número de hilos). Su implementación no difiere la reclamación, a diferencia de la de Anderson~\cite{anderson2023cppcon}, que retrasa la liberación de los bloques de control con punteros de riesgo; no usa bucles de CAS de doble anchura (\texttt{cmpxchg16b}), a diferencia de la de Williams~\cite{williams2014asp}; y no necesita reducir el peso máximo por usar una cuenta de 32 bits, a diferencia de Folly~\cite{folly2024}. La \S\ref{sec:origen} explica de dónde sale cada una de estas implementaciones y cada prueba. Su evaluación usó servidores Xeon homogéneos. Este trabajo plantea tres preguntas:
+\begin{enumerate}
+  \item \textbf{¿Se reproducen sus resultados en un procesador híbrido?} Arrow Lake combina núcleos de distinta velocidad y latencias de coherencia muy distintas según dónde estén los hilos~\cite{schone2024alderlake}.
+  \item \textbf{¿Qué parte de las diferencias medidas viene del algoritmo y qué parte del código C++?} Como advierten Mytkowicz et al.~\cite{mytkowicz2009wrongdata}, detalles invisibles de asignación o de paso de parámetros pueden invertir el orden entre sistemas.
+  \item \textbf{¿Qué cuesta corregir esos detalles y qué no resuelve?}
+\end{enumerate}
+
+\textbf{Contribuciones.} A partir de nuestra réplica del artefacto oficial~\cite{dewolff2024artifact,replica2026ultra9}:
+\begin{itemize}
+  \item Una \textbf{caracterización medida} de cómo la topología de Arrow Lake afecta a las primitivas atómicas y a la forma de medir. La mayoría de estos efectos son conocidos; aquí los cuantificamos para este algoritmo.
+  \item \textbf{Dos modificaciones del código C++} (\texttt{Autores-v1} y \texttt{Autores-v2})~\cite{mejoras2026autores} que no cambian el algoritmo ni sus garantías, verificadas con ASan, UBSan, TSan y \texttt{bench\_basura}.
+  \item Un \textbf{análisis de la incertidumbre}: dispersión entre rondas, deriva de la línea base entre campañas y regresiones que todavía no sabemos explicar.
+  \item Una \textbf{propuesta de diseño, sin evaluar}, para mitigar la inanición del escritor del \S 5.1 (\S\ref{sec:propuesta}), con las garantías que conserva, las que pierde y los errores del prototipo que corrige.
+\end{itemize}
+
+\textbf{Respuesta corta.} Adelantamos las tres respuestas, que el resto del documento justifica: (1) el algoritmo se reproduce, pero en una CPU híbrida hay que fijar en qué núcleo corre cada hilo para medir bien; (2) en el panel $n=10^6$ la diferencia venía del código C++, no del algoritmo; y (3) corregir el código ayuda en unos paneles, empeora otros y no resuelve la inanición del escritor.
+
+\textbf{Organización.} La \S\ref{sec:fondo} explica lo mínimo del algoritmo y define los términos que usamos. La \S\ref{sec:metodo} cuenta de dónde salen el benchmark y las implementaciones comparadas, en qué máquinas medimos y cómo reportamos. La \S\ref{sec:replica} resume la réplica y lo que muestra la topología híbrida. La \S\ref{sec:mejoras} describe las dos modificaciones y la \S\ref{sec:verif}, cómo las verificamos. Las \S\ref{sec:ultra} y~\ref{sec:i5} dan los resultados en cada máquina. La \S\ref{sec:propuesta} propone, sin evaluarlo, un camino lento contra la inanición. Cierran el trabajo relacionado, las amenazas a la validez y las conclusiones.
+
+% ==============================================================================
+\section{Fondo mínimo}\label{sec:fondo}
+% ==============================================================================
+
+\textbf{Peso dentro del puntero.} El artefacto C++ guarda en una sola palabra de 64 bits el puntero al bloque de control y un \emph{peso} de 19 bits: 16 en los bits altos, que x86-64 no usa para direcciones, y 3 en los bajos, que la alineación deja libres (Figura~\ref{fig:palabra}). \texttt{load()} toma una unidad de peso con un único \texttt{fetch\_sub} sobre la palabra, así que nunca reintenta. Cuando el peso se agota, el lector lo recarga con un bucle acotado por $P$. \texttt{store()} usa un \texttt{exchange}. En cambio, \texttt{compare\_and\_set} compara la palabra completa: si un lector acaba de cambiar el peso, el CAS falla aunque el puntero sea el mismo. Por eso los autores la declaran solo \emph{lock-free} (\S 5.1 de su paper). El paper original usa un peso máximo $C=2^{19}$ y admite hasta $P=2^{16}$ hilos, y nuestras dos modificaciones conservan esas constantes.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[campo/.style={rectangle, draw=#1, fill=#1!12, font=\scriptsize, minimum height=0.62cm, align=center}]
+  \node[campo=acento, minimum width=2.4cm] (a) at (0,0) {peso alto\\16 bits};
+  \node[campo=azul, minimum width=5.4cm, right=0pt of a] (b) {dirección del bloque de control\\45 bits útiles};
+  \node[campo=acento, minimum width=1.5cm, right=0pt of b] (c) {peso bajo\\3 bits};
+  \node[font=\tiny\color{gris}, above=1pt of a.north west, anchor=south west] {bit 63};
+  \node[font=\tiny\color{gris}, above=1pt of c.north east, anchor=south east] {bit 0};
+\end{tikzpicture}}
+\caption{Palabra atómica del artefacto C++: 19 bits de peso y la dirección del bloque de control. \texttt{load()} resta peso con una sola instrucción atómica.}
+\label{fig:palabra}
+\end{figure}
+
+\textbf{Términos que usamos.} Para que el texto se lea sin consultar otras fuentes:
+\begin{itemize}
+  \item \textbf{\emph{Wait-free}:} cada operación termina en un número acotado de sus propios pasos, hagan lo que hagan los demás hilos.
+  \item \textbf{\emph{Lock-free}:} el sistema en conjunto siempre avanza (alguna operación termina), pero una operación concreta puede reintentar sin límite. Es una garantía más débil.
+  \item \textbf{CAS} (\emph{compare-and-swap}): escribe un valor nuevo solo si la celda conserva el valor esperado; si otro hilo la cambió, falla y hay que reintentar.
+  \item \textbf{RMW} (lectura-modificación-escritura): operación atómica como \texttt{fetch\_add}, \texttt{exchange} o CAS. Cada una obliga a traer la línea de caché en exclusiva, así que es cara cuando muchos hilos tocan la misma línea.
+  \item \textbf{Reclamación diferida:} liberar un objeto más tarde, cuando es seguro, en lugar de en el momento; evita la carrera, pero acumula memoria.
+  \item \textbf{Mop/s:} millones de operaciones por segundo, sumando todos los hilos.
+\end{itemize}
+
+\textbf{Benchmark de caudal.} La prueba principal (Figura~5 del paper original) usa $n$ pilas de Treiber compartidas. Cada hilo repite: con probabilidad $u$ hace una \textbf{actualización}, que saca un valor de una pila elegida al azar y lo mete en otra pila al azar (\texttt{pop} y \texttt{push}, ambos con \texttt{compare\_exchange}); en otro caso hace una \textbf{lectura}, que lee la cima de una pila al azar con \texttt{load}. Llamamos \emph{panel} a cada combinación $(n, u)$ que mide el paper:
+\begin{itemize}
+  \item $n=1$: todos los hilos contra una sola pila, es decir, \textbf{contención extrema}; con $u=1$, $10$ o $50\,\%$.
+  \item $n=10$: la contención se reparte entre diez pilas; con $u=1$ o $10\,\%$.
+  \item $n=10^6$, $u=50\,\%$: un millón de pilas; casi nunca coinciden dos hilos, pero cada operación va a una zona distinta de memoria y desborda la caché. Aquí manda el \textbf{acceso a memoria}.
+\end{itemize}
+
+\textbf{Benchmark de latencia.} La Figura~6 del paper mide cuánto tarda una operación. Corren $p$ hilos: el primero es el medido y los otros $p-1$ hacen \texttt{store} sin parar para crear contención. Se miden tres operaciones: \texttt{load}; \texttt{store} que no deja ningún contador a cero; y \texttt{store-del}, un \texttt{store} que sí deja a cero el contador del objeto anterior y, por tanto, incluye el coste de liberarlo.
+
+% ==============================================================================
+\section{Metodología}\label{sec:metodo}
+% ==============================================================================
+
+La Figura~\ref{fig:pipeline} resume el proceso, que sigue las pautas de Hoefler y Belli~\cite{hoefler2015benchmarking}.
+
+\begin{figure*}[t]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.55cm,
+  box/.style={rectangle, rounded corners=4pt, draw=#1, fill=#1!8, line width=0.8pt,
+              align=center, font=\scriptsize, inner sep=5pt, minimum height=1.15cm},
+  arr/.style={-{Stealth[length=2.2mm]}, thick, color=tinta}
+]
+  \node[box=azul, text width=2.85cm] (p1) {\textbf{1. Réplica}\\\texttt{main} (\texttt{17f1e45})\\14\,158 corridas\\Ultra 9 + i5-10400};
+  \node[box=acento, right=of p1, text width=3.05cm] (p2) {\textbf{2. Diagnóstico del código}\\copias y RMW de más\\en \texttt{compare\_and\_set};\\dos reservas por objeto};
+  \node[box=ok, right=of p2, text width=3.1cm] (p3) {\textbf{3. Dos cambios}\\\texttt{v1}: paso por referencia\\y comprobación previa\\\texttt{v2}: bloque \emph{in-place}};
+  \node[box=azul, right=of p3, text width=2.9cm] (p4) {\textbf{4. Verificación}\\ASan + UBSan\\TSan (\texttt{setarch -R})\\recarga forzada $P=32$\\\texttt{bench\_basura}};
+  \node[box=tinta, right=of p4, text width=3.1cm] (p5) {\textbf{5. Campaña v1/v2}\\345 corridas de caudal\\195 de latencia, 42 de memoria\\controles \texttt{v1p}/\texttt{v2p}\\+ validación en el i5};
+  \draw[arr] (p1) -- (p2);
+  \draw[arr] (p2) -- (p3);
+  \draw[arr] (p3) -- (p4);
+  \draw[arr] (p4) -- (p5);
+\end{tikzpicture}%
+}
+\caption{Proceso del estudio: de la réplica del paquete de Zenodo a la evaluación de \texttt{Autores-v1} y \texttt{Autores-v2}.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{De dónde sale cada pieza}\label{sec:origen}
+
+\textbf{El artefacto oficial.} Todo parte del paquete que los autores publicaron en Zenodo para reproducir sus Figuras~5 y~6~\cite{dewolff2024artifact}; comprobamos su suma MD5 antes de usarlo. El paquete no es un único programa: reúne código de varias fuentes (Tabla~\ref{tab:origen}), preparado para compilarse dentro de un contenedor Docker con Ubuntu 22.04 y \texttt{g++-12}. Nosotros no usamos Docker. Descargamos sus dependencias como paquetes \texttt{.deb} de Ubuntu 24.04, las extrajimos en una carpeta local sin instalarlas en el sistema, y compilamos Folly y ParlayLib en las versiones que fija el artefacto. El paper original midió el caudal en un servidor con 4 Xeon E7-8867 (72 núcleos, 144 hilos, 1\,TB de DDR4) y la latencia en un Xeon w7-3465X (28 núcleos, 56 hilos, 128\,GB de DDR5); ninguna de esas máquinas es híbrida.
+
+\textbf{Las pruebas.} La prueba de caudal no la escribieron de Wolff et al., sino Anderson, Blelloch y Wei para su biblioteca CDRC~\cite{cdrc2022repo,anderson2021cdrc}. La de latencia procede del repositorio de Anderson con su \texttt{atomic\_shared\_ptr}~\cite{anderson2023cppcon} y usa Google Benchmark. De Wolff et al.\ añadieron su implementación a las dos. Nosotros añadimos dos pruebas propias: \texttt{bench\_basura}, para la memoria diferida, y un ataque de un escritor contra muchos lectores, para la inanición del \S 5.1.
+
+\textbf{Las implementaciones.} Todas las implementaciones ---las cuatro rivales, la de los autores y las nuestras--- se compilan en el mismo ejecutable y se eligen con una opción del programa (por ejemplo, \texttt{-{}-alg=ivo} para el original y \texttt{-{}-alg=ivo-v2} para \texttt{v2}). Así comparten la misma pila, el mismo asignador de memoria y las mismas opciones de compilación, y las diferencias medidas solo pueden venir del puntero atómico.
+
+\begin{table*}[t]
+\centering
+\caption{Origen de cada prueba y de cada implementación comparada. «Nuestro» indica código escrito para la réplica o para las mejoras.}
+\label{tab:origen}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.1cm}@{}}
+\toprule
+\textbf{Pieza} & \textbf{Qué es} & \textbf{De dónde sale} & \textbf{Para qué la usamos} \\
+\midrule
+\texttt{bench\_stack} & $n$ pilas de Treiber con $u\,\%$ de actualizaciones (Figura~5 del paper) & Biblioteca CDRC de Anderson, Blelloch y Wei~\cite{cdrc2022repo}, ampliada por de Wolff et al. & Caudal y memoria residente \\
+\texttt{bench\_atomic\_shared\_ptrs} & Latencia de \texttt{load}, \texttt{store} y \texttt{store-del} con Google Benchmark (Figura~6) & Repositorio \texttt{atomic\_shared\_ptr} de Anderson~\cite{anderson2023cppcon} & Latencia \\
+\texttt{bench\_basura} & Cuenta los bloques vivos interceptando \texttt{operator new/delete} & Nuestro (réplica) & Memoria diferida \\
+Ataque del \S 5.1 & 1 hilo hace CAS mientras los demás solo leen & Nuestro (mejoras) & Inanición del escritor \\
+\midrule
+\texttt{Autores} & El algoritmo del paper: \texttt{load} y \texttt{store} \emph{wait-free} & \texttt{cpp/atomic\_shared\_ptr.h} del repositorio de los autores~\cite{dewolff2024repo}; trae también una versión Rust, que no medimos & Línea base \\
+Anderson & \emph{Lock-free}; retrasa la liberación de los bloques de control con punteros de riesgo & \texttt{parlay::atomic\_shared\_ptr}, presentado en CppCon 2023~\cite{anderson2023cppcon} & Rival \\
+Folly & \emph{Lock-free}; conteo dividido con CAS de 64 bits y cuenta de 32 bits & \texttt{folly::atomic\_shared\_ptr} de Meta, en el commit \texttt{8a9b2220} que fija el artefacto~\cite{folly2024} & Rival \\
+Williams & \emph{Lock-free}; conteo dividido con CAS de 128 bits (\texttt{cmpxchg16b}) & Implementación abierta de Anthony Williams~\cite{williams2014asp} & Rival (solo en la réplica) \\
+Libstdc++ & Usa candados & \texttt{std::atomic<std::shared\_ptr<T>>} de la biblioteca estándar de GCC~12 (C++20) & Rival \\
+\midrule
+\texttt{v1}, \texttt{v2} & Nuestras modificaciones del C++ de los autores; \texttt{v1p} y \texttt{v2p} añaden \texttt{\_mm\_pause()} & Cabeceras propias, añadidas como algoritmos nuevos & Objeto de estudio \\
+\texttt{fijar\_hilos.so} y \emph{scripts} & Fijan cada hilo a un núcleo y ejecutan las pruebas en orden aleatorio & Nuestros & Afinidad y orden de las corridas \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Máquinas y forma de medir}
+
+\textbf{Plataformas.} La máquina principal fue un \textbf{Intel Core Ultra 9 285} (Arrow Lake, 24 núcleos sin SMT: 8 P-cores \texttt{cpu0..7} con L2 propia y 16 E-cores \texttt{cpu8..23} en 4 clústeres de 4 que comparten L2; 36\,MB de L3; un solo módulo de 32\,GB DDR5-5600). Como plataforma homogénea usamos un \textbf{Intel Core i5-10400} (6 núcleos y 12 hilos SMT, 12\,MB de L3, 24\,GB DDR4-2667 en módulos de 16 y 8\,GB). El Ultra 9 ya no está disponible, así que su campaña no puede repetirse.
+
+\textbf{Compilación.} Todos los algoritmos se compilan en los mismos binarios del artefacto (\texttt{bench\_stack}, \texttt{bench\_atomic\_shared\_ptrs} y \texttt{bench\_basura}), con \texttt{g++-12} 12.4.0, \texttt{-std=gnu++20} y \texttt{-O3}; \texttt{v1} y \texttt{v2} se añaden como algoritmos nuevos. \texttt{bench\_stack} lleva además \texttt{-mcx16}; los binarios de latencia y memoria no, lo que solo afecta a los CAS de 128 bits (Williams) y no a \texttt{Autores}, \texttt{v1} ni \texttt{v2}, que usan atómicos de 64 bits.
+
+\textbf{Cómo ejecutamos las pruebas.} Cada punto corre en un proceso nuevo, en orden aleatorio dentro de cada ronda, con la máquina dedicada, \texttt{jemalloc} mediante \texttt{LD\_PRELOAD} y \texttt{numactl -i all}. En caudal se hacen 3 rondas de 2\,s por punto; en latencia, 3--5 rondas con la afinidad fijada por nuestro \emph{shim} \texttt{fijar\_hilos.so}. El gobernador del Ultra 9 era \texttt{powersave} con EPP \texttt{performance}, y las temperaturas registradas van de 66 a 88\,°C. La memoria diferida se mide con \texttt{bench\_basura}, que intercepta \texttt{operator new/delete}, y el pico residente con \texttt{ru\_maxrss}.
+
+\textbf{Cómo reportamos.} Damos la mediana con el rango [mín--máx] de las rondas. En la campaña v1/v2, el rango relativo entre rondas tiene una mediana del 2,2\,\%, un percentil 90 del 8,2\,\% y un máximo del 12,1\,\%; por eso no llamamos ganancia a diferencias de unos pocos puntos porcentuales. Solo comparamos algoritmos medidos en la misma campaña. La receta corta (2\,s) se validó frente a la del paper ($10\,\text{s}\times 7$) solo para \texttt{Autores} ($-1{,}7$ a $+4{,}3\,\%$)~\cite{replica2026ultra9}; para los rivales no se validó.
+
+% ==============================================================================
+\section{Réplica y efectos de la topología híbrida}\label{sec:replica}
+% ==============================================================================
+
+De las 15 afirmaciones experimentales del paper original, en nuestra réplica~\cite{replica2026ultra9} \textbf{9 se reproducen}: ausencia de \emph{use-after-free}, cota $O(P)$ holgada (como máximo 8 reintentos con $P=32$), 0 bloques diferidos frente a unos 29\,000 en Anderson y menor latencia de \texttt{load}. \textbf{2 se cumplen en parte}, \textbf{3 no se reproducen} ---entre ellas, la gran ventaja sobre Folly ya a 1 hilo y el liderazgo en $n=10^6$--- y \textbf{1 no se pudo confirmar}. Las secciones siguientes explican por qué falla el liderazgo en $n=10^6$.
+
+\begin{figure*}[t]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  pcore/.style={rectangle, rounded corners=3pt, draw=azul, fill=azul!12, font=\tiny\bfseries, minimum width=1.15cm, minimum height=0.58cm, align=center},
+  ecore/.style={rectangle, rounded corners=2pt, draw=ok, fill=ok!12, font=\tiny, minimum width=0.56cm, minimum height=0.45cm, align=center},
+  cluster/.style={rectangle, rounded corners=4pt, draw=ok!80!black, fill=suavev, inner sep=4pt},
+  bus/.style={rectangle, rounded corners=3pt, draw=tinta, fill=suave, font=\scriptsize\bfseries, minimum width=15.6cm, minimum height=0.52cm, align=center}
+]
+  \foreach \i in {0,...,7} {
+    \node[pcore] (p\i) at (\i*1.95, 2.35) {P\i\\{\tiny L2 propia}};
+  }
+  \node[bus] (l3) at (6.82, 1.35) {Anillo y caché L3 compartida (36\,MB) \quad$\longleftrightarrow$\quad controlador de memoria: 1$\times$32\,GB DDR5-5600 (un solo canal)};
+  \foreach \c/\lbl in {0/E0 (8--11), 1/E1 (12--15), 2/E2 (16--19), 3/E3 (20--23)} {
+    \begin{scope}[shift={(\c*4.0 + 0.12, -0.35)}]
+      \node[cluster, minimum width=3.45cm, minimum height=1.0cm] (ec\c) at (0.85, 0.08) {};
+      \node[font=\tiny\bfseries\color{ok!80!black}] at (0.85, 0.42) {\lbl\ $\cdot$ L2 compartida};
+      \node[ecore] at (-0.42, 0.0) {E};
+      \node[ecore] at (0.42, 0.0) {E};
+      \node[ecore] at (1.26, 0.0) {E};
+      \node[ecore] at (2.10, 0.0) {E};
+    \end{scope}
+  }
+  \draw[{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, color=mal, thick] (p0.south) -- (p0.south |- l3.north);
+  \draw[{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, color=mal, thick] (p7.south) -- (p7.south |- l3.north);
+  \node[font=\tiny\bfseries\color{mal}, fill=white, inner sep=1.5pt] at (3.85, 1.84) {P$\leftrightarrow$P: \textbf{86{,}3\,ns} \quad|\quad P$\leftrightarrow$E: \textbf{67{,}4\,ns}};
+  \foreach \c in {0,1,2,3} {
+    \draw[{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, color=ok!80!black, thick] (ec\c.north) -- (ec\c.north |- l3.south);
+  }
+  \node[font=\tiny\bfseries\color{ok!80!black}, fill=white, inner sep=1.5pt] at (7.0, 0.68) {E$\leftrightarrow$E mismo clúster: \textbf{35{,}0\,ns} \quad|\quad E$\leftrightarrow$E distinto clúster: \textbf{47{,}4\,ns}};
+\end{tikzpicture}%
+}
+\caption{Topología del Intel Core Ultra 9 285 y latencia medida de transferencia de una línea de caché entre dos núcleos (mediana).}
+\label{fig:arrowlake}
+\end{figure*}
+
+\textbf{1. La coherencia es más rápida dentro de un clúster E.} Dos E-cores del mismo clúster intercambian una línea de caché en \textbf{35{,}0\,ns}, frente a 47{,}4\,ns entre clústeres E, 67{,}4\,ns entre P y E y \textbf{86{,}3\,ns} entre dos P-cores (Figura~\ref{fig:arrowlake}). Es lo esperable en esta topología: los E-cores de un clúster comparten L2, mientras que los P-cores se comunican por el anillo L3. Su efecto sobre el benchmark es grande: al repartir solo 2--4 hilos fuera de un clúster, \texttt{Autores} pierde entre un 43 y un 54\,\%, y Williams hasta un 99\,\%. Con contención alta a 12 hilos, el i5-10400 supera al Ultra 9 (39{,}13 frente a 21{,}79\,Mop/s)~\cite{replica2026ultra9}; además de la topología, ahí influyen la frecuencia y el SMT, así que no lo atribuimos a una sola causa.
+
+\textbf{2. En una CPU híbrida hay que fijar la afinidad para medir latencias.} Sin fijarla, la latencia de \texttt{load} a 24 hilos oscilaba entre unos 414 y 1\,450\,ns. Con el hilo medido fijo en un P-core, la dispersión entre 5 rondas baja a $1{,}04\times$ (405--421\,ns); fijo en un E-core, la mediana sube a 1\,277--1\,408\,ns. Sin afinidad se mezclan dos distribuciones~\cite{schone2024alderlake}. Incluso fijando el E-core, en la campaña v1/v2 la mediana por ronda salta entre unos 700 y 1\,400\,ns según la ronda, así que no comparamos algoritmos en ese corte.
+
+\textbf{3. \texttt{PAUSE} empeora el reintento del CAS.} Añadir \texttt{\_mm\_pause()} al bucle de \texttt{compare\_and\_set} (variantes \texttt{v1p} y \texttt{v2p}) reduce el caudal en todos los paneles con contención: en $n=1, u=50\,\%$, de 1{,}63 a 1{,}10\,Mop/s en \texttt{v2} ($-33\,\%$) y de 1{,}48 a 0{,}94 en \texttt{v1} ($-37\,\%$) (Tabla~\ref{tab:u9_rend}). Concuerda con lo que documenta Intel: desde Skylake, \texttt{PAUSE} tarda del orden de 140 ciclos, más que una transferencia dentro de un clúster. Mellor-Crummey y Scott~\cite{mellorcrummey1991mcs} recomiendan esperar entre reintentos, no esta instrucción en concreto. Además, nuestras variantes pausan antes de volver a comprobar el puntero, de modo que el resultado vale para esa posición de la pausa.
+
+\textbf{4. La inanición del \S 5.1 se agrava con el escritor en un E-core.} Si un hilo hace \texttt{compare\_and\_set} mientras otros 23 solo leen, el escritor de \texttt{Autores} completa 779\,Kops/s desde un P-core, pero solo 98{,}7\,Kops/s desde un E-core (Tabla~\ref{tab:ataque}). Folly apenas completa unos 528 CAS en 2\,s, así que su percentil 99,95 no tiene resolución. \texttt{v2} empeora este caso: su escritor baja a 44{,}4\,Kops/s y su \texttt{p99,95} sube de 259 a 549\,$\mu$s. Una hipótesis es que su \texttt{load()}, más rápido, cambia el peso con más frecuencia, pero no lo hemos comprobado.
+
+\TablaAtaque
+
+\textbf{5. Otros hallazgos de la réplica.} Sin \texttt{-mcx16}, el binario de latencia de Williams usa un candado oculto. \texttt{alignas(128)} tiene un doble efecto: multiplica por 3{,}4 el caudal en $n=10$ al evitar \emph{false sharing}, pero lo reduce un 24--27\,\% en $n=10^6$ al desbordar la L3. La liberación por lotes de Anderson retiene decenas de miles de bloques y produce colas de miles de ns en \texttt{store-del} con un solo hilo~\cite{kim2024epochs} (Tablas~\ref{tab:lat_u9} y~\ref{tab:basura}).
+
+\textbf{En resumen.} La réplica confirma que el algoritmo es correcto y que no difiere memoria. Lo que cambia en un procesador híbrido es la forma de medir: dónde corre cada hilo altera la latencia y el caudal, y por eso fijamos la afinidad. Queda abierta la pregunta de por qué el original no lidera en $n=10^6$; la respondemos en la \S\ref{sec:ultra}.
+
+% ==============================================================================
+\section{Las dos modificaciones}\label{sec:mejoras}
+% ==============================================================================
+
+Ninguna de las dos toca el protocolo: \texttt{load} y \texttt{store} siguen siendo \emph{wait-free} y la liberación sigue siendo inmediata. Ambas acercan el C++ del artefacto a la versión Rust que los mismos autores publican en el paquete (\texttt{rust/src/arc.rs}), que no medimos.
+
+\subsection{\texttt{Autores-v1}: \texttt{compare\_and\_set} sin operaciones atómicas de más}
+En el C++ oficial, \texttt{compare\_exchange\_weak} pasa \texttt{expected} y \texttt{new\_ptr} \textbf{por valor} a \texttt{compare\_and\_set}. Cada copia de un \texttt{shared\_ptr} es un incremento atómico y su destrucción, un decremento. Además, la función reserva el peso en el bloque nuevo antes de comprobar si el puntero actual coincide con \texttt{expected}, y lo devuelve si no coincide. En total son hasta 6 operaciones atómicas de lectura-modificación-escritura (RMW) por intento fallido. El Rust de los autores recibe referencias, como \texttt{parlay}~\cite{anderson2022turning}. \texttt{Autores-v1}:
+\begin{itemize}
+  \item pasa los punteros por referencia (\texttt{const\&} y \texttt{\&\&});
+  \item lee y compara el puntero antes de tocar el bloque nuevo, al estilo \emph{test-and-test-and-set}~\cite{mellorcrummey1991mcs};
+  \item incrementa con orden \texttt{relaxed} cuando el hilo ya tiene una referencia viva, como el \texttt{Arc::clone} de la biblioteca estándar de Rust;
+  \item añade el parámetro \texttt{UsePause} para el control \texttt{v1p}.
+\end{itemize}
+
+\textbf{Corrección de orden de memoria.} Las revisiones de este trabajo encontraron un caso mal cubierto. Si \texttt{compare\_and\_set} se llama con \texttt{success\_order = acquire}, el CAS que publica el bloque nuevo no tiene semántica \emph{release}, y \texttt{v1}/\texttt{v2} reservaban el peso con un incremento \texttt{relaxed}. En ARM64, o según el modelo de memoria de C++, ese incremento podía quedar ordenado después de la publicación. Ahora el incremento es \texttt{acquire} siempre que la publicación no sea \emph{release}: con \texttt{relaxed}, \texttt{consume} o \texttt{acquire}. Los benchmarks usan \texttt{seq\_cst} por defecto y no pasan por esa rama, así que las mediciones no cambian. En x86, además, ambas variantes generan la misma instrucción con prefijo \texttt{lock}. Aun así, publicar un objeto nuevo con un CAS solo \texttt{acquire} tampoco publica su contenido: TSan lo detecta en una prueba propia, así que conviene usar \texttt{acq\_rel} o \texttt{seq\_cst}.
+
+\subsection{\texttt{Autores-v2}: contador y objeto en una sola reserva}
+El paper original dibuja el contador junto al objeto (\S 2.1, Fig.~1a~\cite{dewolff2024waitfree}), y los rivales y el Rust de los autores usan una sola reserva~\cite{dimov2007n2351,anderson2022turning}. El C++ oficial, en cambio, reserva por separado el objeto y un bloque de control con el contador y un puntero al objeto, y su \texttt{shared\_ptr} ocupa 16\,B (puntero al objeto y al bloque). \texttt{Autores-v2} (Figura~\ref{fig:layout}) guarda el objeto dentro del bloque de control, reduce \texttt{shared\_ptr<T>} a \textbf{8\,B} y evita que \texttt{load()} siga un segundo puntero. En \texttt{bench\_stack}, el nodo de la pila baja de 24 a 16\,B y el bloque completo mide \textbf{32\,B}: 8 de contador, 16 de nodo, 1 de bandera y 7 de relleno. Para seguir aceptando \texttt{shared\_ptr<T>(new T)}, el bloque usa una unión con la bandera \texttt{is\_inplace}. Su coste es que, en ese camino, la unión reserva \texttt{sizeof(T)} aunque el objeto viva fuera, así que la memoria de \texttt{T} se duplica.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  mem/.style={rectangle, draw=#1, fill=#1!10, font=\tiny, minimum height=0.52cm, align=center, inner sep=3pt},
+  arr/.style={-{Stealth[length=1.8mm]}, semithick, color=tinta}
+]
+  \node[font=\scriptsize\bfseries\color{mal}, anchor=west] at (0, 1.55) {Autores original (2 reservas, 2 saltos):};
+  \node[mem=mal, minimum width=1.65cm] (sp0) at (0.85, 0.95) {\texttt{shared\_ptr}\\(16\,B: \texttt{ptr}, \texttt{cb})};
+  \node[mem=gris, minimum width=2.05cm] (cb0) at (3.35, 0.95) {\texttt{ptr\_control\_block}\\(\texttt{rc}, \texttt{ptr})};
+  \node[mem=gris, minimum width=1.75cm] (nd0) at (5.95, 0.95) {\texttt{Node}\\(\texttt{t}, \texttt{next}: 24\,B)};
+  \draw[arr] (sp0.east) -- (cb0.west);
+  \draw[arr] (cb0.east) -- (nd0.west);
+  \node[font=\scriptsize\bfseries\color{ok}, anchor=west] at (0, 0.25) {\texttt{Autores-v2} (1 reserva de 32\,B, 1 salto):};
+  \node[mem=ok, minimum width=1.65cm] (sp2) at (0.85, -0.35) {\texttt{shared\_ptr}\\(\textbf{8\,B}: solo \texttt{cb})};
+  \node[mem=ok, minimum width=4.1cm] (cb2) at (4.45, -0.35) {\texttt{ptr\_control\_block<Node>} (32\,B)\\{\texttt{rc}: 8\,B \ |\ \texttt{Node(t, next)}: 16\,B \ |\ \texttt{is\_inplace}: 1\,B + 7}};
+  \draw[arr] (sp2.east) -- (cb2.west);
+\end{tikzpicture}}
+\caption{Memoria de un nodo de la pila en el original y en \texttt{Autores-v2}. El original no usa funciones virtuales; la diferencia está en el número de reservas y de saltos.}
+\label{fig:layout}
+\end{figure}
+
+\textbf{En resumen.} \texttt{v1} quita operaciones atómicas inútiles del camino de escritura y \texttt{v2} quita una reserva de memoria y un salto de puntero por objeto. Ninguna toca el protocolo del peso, así que las garantías del paper se mantienen. Lo que esperamos, por tanto, es que \texttt{v1} ayude donde hay muchos CAS ($n=1$ con $u$ alto) y que \texttt{v2} ayude donde manda la memoria ($n=10^6$).
+
+% ==============================================================================
+\section{Verificación}\label{sec:verif}
+% ==============================================================================
+
+\texttt{v1}, \texttt{v1p}, \texttt{v2} y \texttt{v2p} pasaron pruebas propias con \textbf{ASan+UBSan} y \textbf{TSan} (\texttt{setarch -R}) con 0 errores, 0 fugas y 0 \emph{data races}. Entre ellas, una recarga de peso forzada con $P=32$ y $C=64$ (\texttt{test\_cota\_v2.cpp}: 28{,}45\,M operaciones con ASan y 3{,}86\,M con TSan). Para TSan se sustituyó \texttt{atomic\_thread\_fence(acquire)} por \texttt{reference\_count.load(acquire)}, que en x86-64 no cuesta nada. Tras la corrección de orden de memoria, \texttt{v1} y \texttt{v2} se recompilaron con \texttt{g++-12} y C++20 y se probaron con CAS \texttt{acquire}, \texttt{relaxed}, \texttt{acq\_rel} y \texttt{seq\_cst} y con 4 hilos en carrera, otra vez sin avisos de ASan, UBSan ni TSan.
+
+En \texttt{bench\_basura} (Tabla~\ref{tab:basura}), \texttt{v1} y \texttt{v2} mantienen el pico de bloques vivos por debajo de la cota sin reclamación diferida, igual que \texttt{Autores}, frente a las decenas de miles de bloques de Anderson.
+
+\TablaBasura
+
+\textbf{En resumen.} \texttt{v1} y \texttt{v2} pasan las mismas pruebas de corrección que el original y no retienen memoria. La única corrección de código que pidieron las revisiones (el orden de memoria con \texttt{acquire}) no afecta a ninguna medición.
+
+% ==============================================================================
+\section{Evaluación en el Core Ultra 9 285}\label{sec:ultra}
+% ==============================================================================
+
+\TablaRendimientoUltra
+
+\textbf{Cómo leer las tablas.} Cada celda da la mediana de las rondas y, en pequeño, el rango [mín--máx]. Dos valores cuyos rangos se solapan deben tomarse como un empate. Los porcentajes del texto comparan siempre medianas de la misma campaña: «$+39\,\%$» significa que la mediana de \texttt{v2} es 1,39 veces la del original medido en esa misma campaña.
+
+\subsection{Los seis paneles}
+La Tabla~\ref{tab:u9_rend} y la Figura~\ref{fig:fig5} recogen la campaña v1/v2 a 24 hilos.
+\begin{itemize}
+  \item \textbf{$n=10^6$:} \texttt{v2} sube de 47{,}31 a \textbf{65{,}98\,Mop/s} ($+39\,\%$) y supera a Anderson (50{,}62) y a Libstdc++ (50{,}05). \texttt{v1} solo aporta un $+4\,\%$, cerca de la dispersión, porque aquí el límite es el acceso aleatorio a memoria y no el CAS.
+  \item \textbf{$n=10$:} con $u=1\,\%$, \texttt{v2} gana un $+6\,\%$ (136{,}25 frente a 128{,}61). Con $u=10\,\%$, las diferencias entre \texttt{Autores}, \texttt{v1} y \texttt{v2} están dentro del ruido ($-4$ a $+1\,\%$), y Anderson va por delante (62{,}55).
+  \item \textbf{$n=1$, $u=10$ y $50\,\%$:} \texttt{v1} gana un 32 y un 44\,\%, y \texttt{v2} un 41 y un 58\,\%, porque el CAS se ejecuta mucho. Aun así, Anderson es más rápido en los dos paneles (8{,}79 y 2{,}06\,Mop/s).
+  \item \textbf{$n=1$, $u=1\,\%$:} \texttt{v2} empata con el original (19{,}52 frente a 19{,}72), pero \texttt{v1} cae un 12\,\% (17{,}42; los rangos no se solapan). Es raro, porque \texttt{v1} solo cambia el CAS, que con $u=1\,\%$ casi no se usa. No sabemos explicarlo.
+\end{itemize}
+\texttt{v2} supera a Folly en los seis paneles, pero no a Anderson en los tres de contención alta.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.86\linewidth]{ablacion_fig5_24h.png}
+  \caption{Campaña v1/v2 en el Core Ultra 9 285 a 24 hilos (medianas; los rangos están en la Tabla~\ref{tab:u9_rend}).}
+  \label{fig:fig5}
+\end{figure*}
+
+\subsection{El panel $n=10^6$: caudal y memoria}
+Con un solo hilo, \texttt{v2} pasa de 3{,}13 a 5{,}65\,Mop/s ($+81\,\%$), y el pico de memoria residente baja un 29\,\%, de 1\,075 a 760\,MiB (Tabla~\ref{tab:u9_n1M} y Figura~\ref{fig:esc}). Con una sola reserva por nodo, cada recorrido por la pila toca una línea de caché menos y el asignador trabaja la mitad.
+
+\TablaMillon
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{escalado_n1M_y_n1u50.png}
+  \caption{Escalado en $n=10^6, u=50\,\%$ (izquierda) y en $n=1, u=50\,\%$ (derecha), campaña v1/v2.}
+  \label{fig:esc}
+\end{figure}
+
+\subsection{La línea base cambia entre campañas}
+Cada campaña vuelve a medir el código original junto a las variantes, y comparamos siempre dentro de la misma campaña. Pero en $n=10^6$, el original midió un 13\,\% menos en la campaña v1/v2 que en la réplica nativa oficial, en la misma máquina (47{,}31 frente a 54{,}66\,Mop/s; Tabla~\ref{tab:linea_base} y Figura~\ref{fig:linea_base}). En los otros cinco paneles ambas mediciones coinciden dentro de un $\pm 3\,\%$. Anderson ($-10\,\%$), Folly ($-13\,\%$) y Libstdc++ ($-9\,\%$) también bajan en esa campaña, lo que apunta a una causa del entorno ---por ejemplo, cómo quedó la memoria física tras el arranque---, no a un problema del original. Por eso damos las dos cifras: \texttt{v2} mejora al original un \textbf{39\,\%} dentro de la campaña y un \textbf{21\,\%} frente a la réplica. Frente a Anderson, la ventaja es del 30\,\% dentro de la campaña y del 17\,\% frente a la réplica. La conclusión se mantiene ---el artefacto C++ subestima su propio algoritmo en este panel---, pero con un tamaño de efecto más prudente.
+
+\TablaLineaBase
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{linea_base_n1M.pdf}
+  \caption{Los cuatro algoritmos comunes miden menos en $n=10^6$ en la campaña v1/v2 que en la réplica; \texttt{v2} queda por encima de ambas líneas base.}
+  \label{fig:linea_base}
+\end{figure}
+
+\subsection{Latencia}
+En latencia (Tabla~\ref{tab:lat_u9}), \texttt{v1} y \texttt{v2} quedan a pocos ns del original en todos los cortes con el hilo en un P-core: por ejemplo, \texttt{load} a $p=24$ da 425, 414 y 414\,ns de mediana. Con un solo hilo, Anderson y Folly hacen \texttt{store} más rápido que la familia \texttt{Autores} (18 y 16\,ns frente a 21\,ns). En cambio, Anderson tiene una cola de 7\,770\,ns en \texttt{store-del} con un hilo, por su liberación por lotes. En el corte con el hilo en un E-core, muchas rondas tienen un \texttt{p99,95} de unos 3\,ms, del orden de la porción de tiempo del planificador; esas colas reflejan expropiaciones y no el algoritmo, y además la mediana es bimodal, así que no sacamos conclusiones de ese corte.
+
+\TablaLatencia
+
+\textbf{En resumen.} En el Ultra 9, \texttt{v2} mejora claramente donde manda la memoria ($n=10^6$: $+39\,\%$ en la campaña y $+21\,\%$ frente a la réplica, con un 29\,\% menos de memoria), y \texttt{v1} y \texttt{v2} mejoran el CAS con una sola pila. Pero Anderson sigue por delante con contención alta, \texttt{v1} cae sin explicación con $u=1\,\%$ y la latencia no cambia de forma apreciable.
+
+% ==============================================================================
+\section{Validación en el Core i5-10400}\label{sec:i5}
+% ==============================================================================
+
+En el i5-10400 (Xubuntu 24.04.5, \texttt{g++-12}, sin entorno gráfico ni temporizadores durante las pruebas) medimos la misma batería en dos arranques: uno con \texttt{mitigations=off} y otro con \texttt{mitigations=on}, a 54--71\,°C. La réplica nativa oficial se midió aparte, con \texttt{mitigations=on}.
+
+\TablaIcinco
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.92\linewidth]{i5_v1v2_6paneles.pdf}
+  \caption{Core i5-10400 a 12 hilos con \texttt{mitigations=off}. La caída de \texttt{v2} en $n=1, u=1\,\%$ es estable entre rondas; la de \texttt{v1} es muy dispersa.}
+  \label{fig:i5}
+\end{figure*}
+
+\textbf{Lo que se confirma} (Tabla~\ref{tab:i5_rend} y Figura~\ref{fig:i5}). \texttt{v2} gana un 32\,\% en $n=10, u=1\,\%$ (128{,}8 frente a 97{,}4\,Mop/s), un 45\,\% en $n=10, u=10\,\%$ (81{,}3 frente a 56{,}0) y un 12--13\,\% en $n=10^6$ en ambos arranques. \texttt{perf uncore\_imc} registra un 10{,}3\,\% menos de escrituras a DRAM con \texttt{v2} en $n=10^6$, y ningún tráfico de la gráfica integrada durante las pruebas.
+
+\textbf{Lo que no se confirma.} En $n=1, u=1\,\%$, \texttt{v2} rinde un \textbf{36\,\% menos} que el original con \texttt{mitigations=off} (23{,}6 [23{,}5--23{,}7] frente a 37{,}1 [32{,}8--39{,}4]) y un 13\,\% menos con \texttt{on}. \texttt{v1} también cae (29{,}9), pero con rondas entre 25{,}2 y 40{,}6. Tampoco hay ventaja en $n=1$ con $u=10$ o $50\,\%$ (+5 a +9\,\%), y Anderson casi duplica a todos en esos paneles. La causa de la caída de \texttt{v2} sigue sin explicar. Pensamos primero en \emph{false sharing} entre el contador y los datos del nodo, pero una variante exploratoria con el mismo bloque \emph{in-place} no cae en ese panel (32{,}4\,Mop/s), lo que debilita esa hipótesis. El experimento que falta es comparar \texttt{v2} con una versión que alinee \texttt{storage} a 64\,B, con \texttt{perf c2c}.
+
+\textbf{Inanición del escritor.} Con 11 lectores y 1 escritor, el escritor de \texttt{v2} completa 526\,Kops/s frente a 849 del original ($-38\,\%$), y su \texttt{p99,95} sube de 3{,}3 a 15{,}3\,$\mu$s (Tabla~\ref{tab:ataque}). Es el mismo efecto que en el Ultra 9, sin núcleos híbridos.
+
+\textbf{Variación entre arranques.} En $n=10$ y con un hilo, los dos arranques coinciden dentro de un 0{,}2\,\%; en $n=1$ hay sensibilidad al arranque, y en $n=10^6$ el caudal cambia un 28--36\,\%. Un tercer arranque limpio con \texttt{mitigations=off} igualó al de \texttt{on} dentro de un $\pm 0{,}15\,\%$ en $n=10^6$ (\texttt{Autores}: 22{,}24 frente a 22{,}25; \texttt{v2}: 25{,}14 frente a 25{,}15\,Mop/s), así que la diferencia no viene de las mitigaciones. Como hipótesis, que no hemos comprobado, la atribuimos a dónde quedó la memoria física en el primer arranque, con módulos de 16 y 8\,GB en modo \emph{Flex}.
+
+\textbf{Sobresuscripción.} Con 56 hilos sobre 12 hilos de hardware ($\times 4{,}7$), el \texttt{load} de \texttt{Autores} mantiene un \texttt{p99,95} de 462\,ns, mientras que Anderson, Folly, Williams y Libstdc++ llegan a 9--27\,ms (Tabla~\ref{tab:p56}). Esas colas son esperas del planificador: lo que muestra la prueba es la robustez del \texttt{load} \emph{wait-free} cuando los hilos son expropiados. En \texttt{store} y \texttt{store-del}, en cambio, Anderson tiene mejor \texttt{p99,95} que \texttt{Autores} (478 frente a 614\,ns y 461 frente a 625\,ns). Sin \texttt{-mcx16}, Williams empeora $5{,}17\times$ a $p=12$ y $6{,}35\times$ a $p=56$.
+
+\TablaSobresuscripcion
+
+\textbf{En resumen.} El i5, sin núcleos híbridos, confirma las ganancias de \texttt{v2} con diez pilas y con un millón, y confirma que \texttt{v2} agrava la inanición del escritor. También muestra la regresión más grave: un $-36\,\%$ con una sola pila y casi solo lecturas, que no sabemos explicar.
+
+% ==============================================================================
+\section{Propuesta teórica: mitigar la inanición del \S 5.1}
+\label{sec:propuesta}
+% ==============================================================================
+
+Las secciones anteriores muestran que la inanición del escritor es real, que empeora con el escritor en un E-core y que \texttt{v2} la agrava. Aquí proponemos cómo mitigarla. Es un \textbf{diseño con argumentos informales}: no está implementado en su forma corregida ni evaluado, y no forma parte de las contribuciones medidas.
+
+\textbf{Idea.} Seguimos el esquema de camino rápido y camino lento de Kogan y Petrank~\cite{kogan2012methodology}. En el caso normal todo funciona como en \texttt{v2}. Si el CAS de un escritor falla $K$ veces seguidas porque los lectores cambiaron el peso, el escritor lo anuncia incrementando un contador \texttt{slow\_writers} del puntero atómico. Los lectores que ven el anuncio dejan de tocar la palabra: leen el puntero, lo publican en una ranura de puntero de riesgo~\cite{michael2004hazard}, comprueban que la celda no cambió y suman 1 directamente al contador del bloque. Con la palabra quieta, el CAS del escritor deja de fallar por culpa de los lectores. Al terminar, el escritor retira el anuncio.
+
+\textbf{Qué corrige respecto al prototipo.} Un prototipo de esta idea, medido en el Ultra 9, tenía seis problemas que el diseño propuesto corrige:
+\begin{enumerate}
+  \item Faltaba una barrera \texttt{seq\_cst} entre sacar el puntero de la celda y comprobar las ranuras de riesgo, también cuando \texttt{store} o el CAS se llaman con \texttt{release} o \texttt{acq\_rel}. Sin ella, en ARM64 podría liberarse un bloque protegido.
+  \item Los bloques retirados durante un episodio lento solo se revisaban mientras quedaban lectores lentos. Hay que revisar la lista también en el camino rápido y vaciar las de los hilos que terminan.
+  \item El registro de ranuras era global: un puntero en modo lento obligaba a consultarlo al liberar cualquier bloque del programa. Un registro por instancia lo evita, pero cuesta $P$ palabras por puntero atómico (con $10^6$ pilas y 24 hilos, unos 183\,MiB). La alternativa es mantenerlo global y consultarlo solo para los bloques que salieron de una celda en modo lento.
+  \item Contaba como culpa de los lectores cualquier fallo del CAS, incluidos los espurios. Solo deben contar los fallos en que el puntero coincide y el peso cambió.
+  \item Cambiaba las constantes del algoritmo (16 bits de peso y 64 hilos como máximo, frente a 19 bits y 65\,536), así que recargaba el peso unas 14 veces más a menudo. El número de ranuras debe ser independiente del peso.
+  \item \texttt{slow\_writers} compartía línea de caché con la palabra atómica, de modo que cada \texttt{load} del camino rápido hacía dos transacciones de coherencia. Debe ir en otra línea.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Garantías esperadas del diseño propuesto. $^{*}$: argumento informal, sin demostración.}
+\label{tab:garantias}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Operación} & \textbf{Camino rápido} & \textbf{Camino lento} \\
+\midrule
+\texttt{load} & \emph{wait-free}, como \texttt{v2} & \emph{lock-free}: el incremento condicionado reintenta sin cota \\
+\texttt{store} & \emph{wait-free} & \emph{wait-free} (un \texttt{exchange}) \\
+\texttt{compare\_and\_set} & \emph{lock-free} (\S 5.1) & $O(P)$ fallos por culpa de los lectores tras el anuncio$^{*}$ \\
+Liberación & inmediata & diferida mientras una ranura protege el bloque; cota por demostrar$^{*}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Argumento para el escritor.} Una vez visible el anuncio, ningún lector nuevo modifica la palabra. Solo pueden hacerlo los lectores que ya habían leído \texttt{slow\_writers = 0}, que son como mucho $P-1$ y cambian la palabra como mucho dos veces cada uno (su \texttt{fetch\_sub} y, si agotan el peso, una recarga), y los que agotan sus intentos en el camino lento y vuelven al rápido. Esto último solo ocurre si otros escritores cambian el puntero, y en ese caso el CAS de nuestro escritor termina, aunque devolviendo \texttt{false}. Por eso los fallos del escritor causados por lectores quedan acotados por $O(P)$ tras el anuncio (Tabla~\ref{tab:garantias}). Falta formalizarlo.
+
+\textbf{El precio.} En el camino lento, \texttt{load} deja de ser \emph{wait-free}: «sumar 1 si el contador no es 0» se hace con un bucle CAS que puede fallar mientras otros hilos cambian el contador del mismo bloque. Parkinson et al.~\cite{parkinson2023weak} dan una versión \emph{wait-free} de esa operación para promover referencias débiles; adaptarla acotaría el camino lento del lector, pero no lo hemos comprobado. Además, la liberación se difiere mientras un lector lento protege el bloque, y cada \texttt{load} lento hace más trabajo.
+
+\textbf{Indicios preliminares.} En el prototipo (Tabla~\ref{tab:prototipo}), con el escritor en un E-core, el caudal del escritor sube de 98{,}7\,Kops/s (\texttt{Autores}) a 210 y su \texttt{p99,95} baja de 259 a 14{,}3\,$\mu$s. A cambio, los lectores pierden un 28--35\,\% frente a \texttt{v2}, y en \texttt{bench\_stack} el prototipo rinde entre un 7 y un 38\,\% menos que \texttt{v2}. En el i5, sin núcleos híbridos, aparece el mismo compromiso: el escritor casi duplica a \texttt{v2} (1\,031 frente a 526\,Kops/s) y los lectores pierden un 43\,\%. Estas cifras salen de la versión con errores y con las constantes cambiadas, así que solo indican la forma del compromiso. Para evaluar el diseño corregido hace falta un barrido de $K \in \{2, 4, 8, 16, 64, \infty\}$ que trace el caudal del escritor frente al de los lectores, medir la memoria retenida durante el ataque y verificarlo con GenMC.
+
+\TablaPrototipo
+
+\textbf{En resumen.} La inanición del escritor puede mitigarse haciendo que los lectores dejen de mover la palabra cuando el escritor lo pide, pero el precio es perder la garantía \emph{wait-free} de \texttt{load} mientras dura y retrasar la liberación. Es un compromiso, no una mejora gratuita, y solo un prototipo con errores lo ha medido.
+
+% ==============================================================================
+\section{Trabajo relacionado}\label{sec:relacionado}
+% ==============================================================================
+
+Los primeros esquemas de conteo de referencias \emph{lock-free} necesitaban un asignador de memoria propio (véase el repaso de~\cite{dewolff2024waitfree}). Detlefs et al.~\cite{detlefs2001lockfree} eliminaron ese requisito, pero con la operación DCAS, que el hardware actual no ofrece. Sundell~\cite{sundell2005waitfree} propuso una versión \emph{wait-free} cuya interfaz solo ofrece \texttt{load} y CAS, y en la que cada CAS con éxito cuesta $\Theta(P)$. El conteo dividido (\emph{split reference count}) aparece primero en Lee~\cite{lee2010fast}, toma su nombre de Williams~\cite{williams2012concurrency} y es la base de Folly~\cite{folly2024}, que usa un CAS de 64 bits y una cuenta de 32 bits con peso máximo $C=8192$; el CAS de doble anchura es propio de Williams. Las familias modernas combinan el conteo con reclamación diferida (CDRC~\cite{anderson2021cdrc,anderson2022turning}), con punteros débiles inmediatos (CIRC~\cite{jung2024circ}, Parkinson et al.~\cite{parkinson2023weak}) o con reclamación \emph{wait-free} acotada (Crystalline-W~\cite{nikolaev2024crystalline}). Nuestros datos de Anderson coinciden con el análisis de Kim et al.~\cite{kim2024epochs} sobre el coste de liberar por lotes. Los trabajos sobre sincronización en procesadores asimétricos~\cite{liu2022libasl,ouyang2022coreaware,schone2024alderlake} motivan medir con la afinidad fijada.
+
+% ==============================================================================
+\section{Amenazas a la validez}\label{sec:amenazas}
+% ==============================================================================
+
+\begin{enumerate}
+  \item \textbf{Pocas rondas.} 3 rondas de 2\,s por punto, con una dispersión de hasta el 12\,\%. Las diferencias menores que el rango de las rondas no deben leerse como ganancias.
+  \item \textbf{Una sola máquina híbrida.} Todo lo que decimos de P-cores y E-cores sale de una campaña en un solo Ultra 9, que ya no podemos repetir. El i5 solo puede confirmar efectos análogos con los pares SMT.
+  \item \textbf{Deriva de la línea base.} En $n=10^6$, la campaña v1/v2 midió los cuatro algoritmos comunes un 9--13\,\% por debajo de la réplica. Comparamos dentro de la misma campaña y damos ambas cifras.
+  \item \textbf{Frecuencia y memoria.} Gobernador \texttt{powersave}, temperaturas de 66 a 88\,°C y un solo canal DDR5, que exagera los efectos de memoria en $n=10^6$.
+  \item \textbf{Memoria débil.} En x86, el orden total de almacenamiento oculta errores de orden de memoria; la rama corregida no la ejercitan los benchmarks. Falta una verificación sistemática con un verificador de modelos como GenMC~\cite{kokologiannakis2021genmc}.
+  \item \textbf{Regresiones sin explicar.} \texttt{v1} en $n=1, u=1\,\%$ ($-12\,\%$ en el Ultra 9 y $-19\,\%$ en el i5) y \texttt{v2} en el mismo panel del i5 ($-36\,\%$), además del agravamiento de la inanición del escritor con \texttt{v2}.
+\end{enumerate}
+
+% ==============================================================================
+\section{Conclusiones y trabajo futuro}\label{sec:conclusiones}
+% ==============================================================================
+
+\textbf{(1)} La réplica en un procesador híbrido confirma la corrección y las garantías del algoritmo, pero la topología cambia lo que se mide: sin fijar la afinidad, las latencias mezclan dos distribuciones, y repartir hilos entre clústeres L2 cuesta hasta la mitad del caudal. \textbf{(2)} En $n=10^6$, la falta de liderazgo del artefacto viene de su código C++, no del algoritmo: con una sola reserva por objeto, como ya hace su versión Rust, el mismo algoritmo gana un 21--39\,\% de caudal y usa un 29\,\% menos de memoria. \textbf{(3)} Corregir el código no lo resuelve todo: en contención alta Anderson sigue por delante, aparecen regresiones con lecturas concentradas que aún no sabemos explicar, y \texttt{v2} agrava la inanición del escritor.
+
+Como trabajo futuro queda: comparar \texttt{v2} con \texttt{storage} alineado a 64\,B usando \texttt{perf c2c}; investigar la caída de \texttt{v1} con $u=1\,\%$; repetir la campaña en el i5 con 10--15 rondas intercaladas, frecuencia fija y el binario oficial de la réplica como referencia común; verificar el orden de memoria con GenMC; e implementar y evaluar el camino lento de la \S\ref{sec:propuesta}, con su barrido de $K$. También exploramos una capa de eliminación por clúster L2 para la pila, que no incluimos porque acelera la pila y no el conteo de referencias.
+
+\textbf{Disponibilidad de artefactos.} El código, los datos crudos (CSV), los parches del artefacto, los \emph{scripts} que generan las tablas y figuras de este documento y los PDF están en \url{https://github.com/dtamotu/replica-wait-free-refcount/tree/mejoras-autores} y en el respaldo \url{https://drive.google.com/drive/folders/1y1fLnHIvxchC76hyNCMYdRX1SMm7-bPK}.
+
+\bibliographystyle{plain}
+\bibliography{referencias_v1v2}
+
+\end{document}

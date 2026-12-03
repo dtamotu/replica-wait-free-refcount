@@ -1,0 +1,627 @@
+% ==============================================================================
+% Presentación Beamer (16:9), versión corregida solo con Autores-v1 y Autores-v2.
+% Sigue el guion de REVISION_paper_y_presentacion.md §5.2 y las correcciones de
+% CONTRASTE_revisiones.md. Las tablas del anexo salen de ../paper/tablas_v1v2.tex.
+% Compilar (desde mejoras/presentacion/):
+%   latexmk -pdf presentacion_mejoras_v1_v2.tex
+% Notas del orador en un PDF aparte:
+%   pdflatex -jobname=presentacion_mejoras_v1_v2_notas "\def\conNotas{}\input{presentacion_mejoras_v1_v2}"
+% ==============================================================================
+\documentclass[aspectratio=169,10pt]{beamer}
+\usepackage[spanish,es-noshorthands,es-nodecimaldot,es-tabla]{babel}
+\spanishplainpercent
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[sfdefault,lining]{FiraSans}
+\usepackage[scale=0.86]{FiraMono}
+\usepackage{booktabs,tabularx,array,multirow,graphicx,pifont,xcolor,amsmath,amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,babel}
+
+\ifdefined\conNotas
+  \setbeameroption{show only notes}
+\fi
+
+% Metadatos sin datos personales: los autores figuran solo en la portada.
+\hypersetup{
+  pdftitle={Conteo de referencias wait-free en un procesador hibrido: replica y dos mejoras de implementacion del artefacto C++},
+  pdfauthor={}, pdfsubject={}, pdfkeywords={}, pdfcreator={LaTeX}, pdfproducer={LaTeX},
+  colorlinks=true, urlcolor=hoja, linkcolor=tinta
+}
+
+% Beamer toma el título del PDF de \title; \author vacío deja /Author vacío.
+\title{Conteo de referencias wait-free en un procesador híbrido: réplica y dos mejoras de implementación del artefacto C++}
+\author{}
+
+\definecolor{tinta}{HTML}{1B2430}
+\definecolor{gris}{HTML}{5B6573}
+\definecolor{grissuave}{HTML}{CBD3DE}
+\definecolor{hoja}{HTML}{1F5FA8}
+\definecolor{acento}{HTML}{C8551F}
+\definecolor{ok}{HTML}{1B7F3B}
+\definecolor{mal}{HTML}{B3261E}
+\definecolor{suave}{HTML}{EEF1F5}
+\definecolor{suavev}{HTML}{EDF7F0}
+\definecolor{suaven}{HTML}{FDF3EE}
+
+\colorlet{tema}{hoja}
+\colorlet{seg1}{hoja}
+\colorlet{seg2}{grissuave}
+\colorlet{seg3}{grissuave}
+\newcommand{\bloque}[2]{%
+  \colorlet{tema}{#1}%
+  \setbeamercolor{structure}{fg=tema}%
+  \ifnum#2=1\relax\colorlet{seg1}{hoja}\colorlet{seg2}{grissuave}\colorlet{seg3}{grissuave}\fi
+  \ifnum#2=2\relax\colorlet{seg1}{grissuave}\colorlet{seg2}{acento}\colorlet{seg3}{grissuave}\fi
+  \ifnum#2=3\relax\colorlet{seg1}{grissuave}\colorlet{seg2}{grissuave}\colorlet{seg3}{ok}\fi
+}
+
+\graphicspath{{../paper/figuras_v1v2/}{../resultados_v1_v2/figuras/}{../../../estudio_requisitos/figuras/}}
+\input{../paper/tablas_v1v2}
+% Las tablas del paper usan table*; en Beamer no hay columnas, así que equivale a table.
+\newenvironment{table*}[1][]{\begin{table}}{\end{table}}
+
+\newcommand{\bien}[1]{\textcolor{ok}{\textbf{#1}}}
+\newcommand{\malc}[1]{\textcolor{mal}{\textbf{#1}}}
+\newcommand{\dest}[1]{\textcolor{tema}{\textbf{#1}}}
+\newcommand{\fuente}[1]{\par\vspace{2pt}{\scriptsize\color{gris}#1}}
+
+\newcommand{\tarjeta}[3]{%
+  \begin{tikzpicture}
+    \node[rectangle, rounded corners=3pt, fill=#1!8, draw=#1!35, line width=0.5pt,
+          text width=\linewidth-12pt, inner sep=5pt, align=left] (box) {%
+      {\small\bfseries\color{#1}#2}\\[2pt]
+      {\footnotesize\color{tinta}#3}%
+    };
+    \fill[#1] ([xshift=0.3pt]box.north west) rectangle ([xshift=2.8pt]box.south west);
+  \end{tikzpicture}%
+}
+
+\newcommand{\barrabasica}{%
+  \begin{tikzpicture}[baseline=-0.4ex]
+    \fill[seg1, rounded corners=1.2pt] (0,0) rectangle (0.55,0.11);
+    \fill[seg2, rounded corners=1.2pt] (0.65,0) rectangle (1.20,0.11);
+    \fill[seg3, rounded corners=1.2pt] (1.30,0) rectangle (1.68,0.11);
+  \end{tikzpicture}%
+}
+
+\tikzset{
+  membox/.style={rectangle, rounded corners=2pt, draw=#1, fill=#1!10, font=\footnotesize,
+                 minimum height=0.75cm, align=center, inner sep=4pt},
+  arr/.style={-{Stealth[length=2.0mm]}, thick, color=tinta},
+  campo/.style={rectangle, draw=#1, fill=#1!12, font=\footnotesize, minimum height=1.0cm, align=center}
+}
+
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=tinta}
+\setbeamercolor{structure}{fg=tema}
+\setbeamercolor{frametitle}{fg=tinta}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamertemplate{headline}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[tema] (current page.north west) rectangle ([yshift=-3.2pt]current page.north east);
+  \end{tikzpicture}%
+}
+\setbeamertemplate{frametitle}{%
+  \vspace*{7pt}\insertframetitle\par\vspace{2.5pt}{\color{tema}\rule{1.6cm}{2.1pt}}\vspace*{-3pt}%
+}
+\setbeamertemplate{itemize item}{\textcolor{tema}{\scriptsize$\blacktriangleright$}}
+\setbeamertemplate{itemize subitem}{\textcolor{gris}{--}}
+\setbeamertemplate{enumerate item}{\textcolor{tema}{\bfseries\insertenumlabel.}}
+\setlength{\leftmargini}{1.2em}
+\setbeamerfont{caption}{size=\scriptsize}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox to\paperwidth{%
+    \hspace{12pt}\barrabasica\quad\color{gris}\scriptsize
+    Conteo de referencias \emph{wait-free} $\cdot$ Euro-Par 2024 $\to$ \texttt{v1} y \texttt{v2}
+    \hfill\textbf{\textcolor{tema}{\insertframenumber}}\,/\,\inserttotalframenumber\hspace{12pt}%
+  }\vspace{5pt}%
+}
+\setlength{\tabcolsep}{4pt}
+
+\begin{document}
+
+% ==============================================================================
+% BLOQUE 1 — CONTEXTO Y RÉPLICA
+% ==============================================================================
+\bloque{hoja}{1}
+
+{\setbeamertemplate{footline}{}\setbeamertemplate{headline}{}
+\begin{frame}[plain]
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[hoja]   (current page.north west) rectangle ([xshift=0.38\paperwidth, yshift=-4pt]current page.north west);
+    \fill[acento] ([xshift=0.38\paperwidth]current page.north west) rectangle ([xshift=0.76\paperwidth, yshift=-4pt]current page.north west);
+    \fill[ok]     ([xshift=0.76\paperwidth]current page.north west) rectangle ([yshift=-4pt]current page.north east);
+  \end{tikzpicture}
+  \vspace*{10mm}
+  {\color{hoja}\small\bfseries RÉPLICA Y EXTENSIÓN DE EURO-PAR 2024}\par\medskip
+  {\fontsize{19}{23}\selectfont\bfseries Conteo de referencias \emph{wait-free} en un procesador híbrido: réplica y dos mejoras de implementación del artefacto C++\par}
+  \medskip
+  {\normalsize\color{gris}Réplica en un Core Ultra 9 285 y un Core i5-10400, y dos cambios al código C++ de Euro-Par 2024: \texttt{v1} y \texttt{v2}\par}
+  \vfill
+  \begin{columns}[T]
+    \column{0.62\textwidth}
+    {\small\bfseries David Tamo Turpo $\cdot$ Jheremy Manuel Alvarez Astete $\cdot$ Diego Quispe Candelario}\\
+    {\scriptsize Curso de Computación Paralela y Distribuida --- Diciembre de 2026}
+    \column{0.35\textwidth}
+    {\scriptsize\color{gris}Código y datos (\texttt{mejoras-autores})}\\
+    {\scriptsize\href{https://github.com/dtamotu/replica-wait-free-refcount/tree/mejoras-autores}{\texttt{github.com/dtamotu/}}}\\
+    {\scriptsize\href{https://github.com/dtamotu/replica-wait-free-refcount/tree/mejoras-autores}{\texttt{replica-wait-free-refcount}}}
+  \end{columns}
+  \vspace*{4mm}
+  \note{Presentamos la réplica de un paper de Euro-Par 2024 sobre conteo de referencias wait-free. La pregunta es si sus resultados se sostienen en un procesador híbrido moderno. Además mostramos dos cambios al código C++ de los autores que no tocan el algoritmo. Al final decimos con honestidad qué no pudimos explicar.}
+\end{frame}}
+
+\begin{frame}{Mapa de la charla}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \begin{enumerate}\setlength{\itemsep}{7pt}
+      \item \textbf{El problema} y cómo lo resuelve el paper de Euro-Par 2024.
+      \item \textbf{Cómo medimos:} qué pruebas, de dónde salen y en qué máquinas.
+      \item \textbf{Qué confirma la réplica} y qué cambia en un procesador híbrido.
+      \item \textbf{Dos cambios al código C++}: \texttt{v1} y \texttt{v2}.
+      \item \textbf{Resultados} en las dos máquinas, con lo bueno y lo malo.
+      \item \textbf{Límites y tres conclusiones}.
+    \end{enumerate}
+    \column{0.42\textwidth}
+    \tarjeta{hoja}{Las tres preguntas}{%
+      \begin{enumerate}\setlength{\itemsep}{2pt}
+        \item ¿Se reproducen los resultados en un procesador híbrido?
+        \item ¿Qué parte de las diferencias viene del algoritmo y qué parte del código C++?
+        \item ¿Qué cuesta corregir el código y qué no resuelve?
+      \end{enumerate}}
+    \vspace{4pt}
+    \tarjeta{gris}{En el anexo}{Tablas completas y una propuesta, sin evaluar, para la inanición del escritor.}
+  \end{columns}
+  \note{Este es el recorrido. Primero el problema, luego cómo medimos y de dónde sale cada pieza, después lo que confirma la réplica, los dos cambios y sus resultados, y al final los límites. Toda la charla responde a tres preguntas, que repetiremos en las conclusiones.}
+\end{frame}
+
+\begin{frame}{Leer y liberar a la vez rompe el conteo de referencias}
+  \begin{columns}[c]
+    \column{0.56\textwidth}
+    \centering\includegraphics[width=\linewidth,height=0.70\textheight,keepaspectratio]{carrera_read_reclaim.png}
+    \column{0.42\textwidth}
+    \begin{itemize}\setlength{\itemsep}{6pt}
+      \item Un \textbf{lector} lee la dirección del objeto en la celda compartida\dots
+      \item \dots y antes de sumar 1 al contador, un \textbf{escritor} cambia la celda y el contador llega a 0.
+      \item El objeto se libera y el lector \malc{incrementa memoria liberada} (\emph{use-after-free}).
+      \item Es la carrera \emph{read-reclaim}. Las soluciones clásicas usan candados o \textbf{difieren} la liberación.
+    \end{itemize}
+  \end{columns}
+  \note{Este es el problema que resuelve el paper. Entre leer el puntero y aumentar el contador hay una ventana. Si en esa ventana otro hilo reemplaza el puntero y libera el objeto, el lector toca memoria liberada. Las soluciones conocidas o bloquean, o retrasan la liberación y gastan memoria.}
+\end{frame}
+
+\begin{frame}{El paper lo resuelve guardando un peso dentro del propio puntero}
+  \begin{columns}[c]
+    \column{0.50\textwidth}
+    \centering
+    \begin{tikzpicture}
+      \node[campo=acento, minimum width=1.7cm] (a) at (0,0) {peso\\16 bits};
+      \node[campo=hoja, minimum width=3.6cm, right=0pt of a] (b) {dirección del\\bloque de control};
+      \node[campo=acento, minimum width=1.2cm, right=0pt of b] (c) {peso\\3 bits};
+      \node[font=\scriptsize\color{gris}, above=1pt of a.north west, anchor=south west] {bit 63};
+      \node[font=\scriptsize\color{gris}, above=1pt of c.north east, anchor=south east] {bit 0};
+      \node[font=\footnotesize, below=10pt of b, align=center] (l) {lector: \texttt{fetch\_sub(1 peso)}\\$\Rightarrow$ obtiene la dirección y una referencia};
+      \draw[arr] (l.north) -- (b.south);
+    \end{tikzpicture}
+    \column{0.48\textwidth}
+    \begin{itemize}\setlength{\itemsep}{5pt}
+      \item La palabra de 64 bits guarda la \textbf{dirección} y un \textbf{peso} de 19 bits.
+      \item \texttt{load()}: un solo \texttt{fetch\_sub} del peso $\Rightarrow$ \bien{\emph{wait-free}}, nunca reintenta.
+      \item Si el peso se agota, se recarga en \textbf{como máximo $P$ pasos} ($P$ = hilos).
+      \item \texttt{store()}: un \texttt{exchange}. Libera en el acto: \bien{sin reclamación diferida}.
+      \item \texttt{compare\_and\_set}: si un lector cambió el peso, falla y reintenta $\Rightarrow$ solo \emph{lock-free} (\S 5.1).
+    \end{itemize}
+  \end{columns}
+  \note{La idea clave es que el lector no toca el contador del objeto, sino un peso guardado en la misma palabra que el puntero. Restar peso es una sola instrucción atómica, así que el lector nunca espera. La única operación que puede reintentar sin límite es compare-and-set, y los autores lo reconocen en la sección 5.1.}
+\end{frame}
+
+\begin{frame}{Vocabulario mínimo para seguir la charla}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \tarjeta{ok}{\emph{Wait-free}}{Cada operación termina en un número \textbf{acotado} de pasos propios, hagan lo que hagan los demás hilos.}
+    \vspace{3pt}
+    \tarjeta{acento}{\emph{Lock-free}}{El sistema siempre avanza, pero una operación concreta puede \textbf{reintentar sin límite}. Es más débil.}
+    \vspace{3pt}
+    \tarjeta{hoja}{CAS (\emph{compare-and-swap})}{Escribe el valor nuevo solo si la celda sigue con el valor esperado; si no, falla y se reintenta.}
+    \column{0.48\textwidth}
+    \tarjeta{hoja}{RMW}{Operación atómica de lectura-modificación-escritura (\texttt{fetch\_add}, \texttt{exchange}, CAS). Cara cuando muchos hilos tocan la misma línea de caché.}
+    \vspace{3pt}
+    \tarjeta{mal}{Reclamación diferida}{Liberar más tarde, cuando es seguro. Evita la carrera, pero acumula memoria.}
+    \vspace{3pt}
+    \tarjeta{gris}{Mop/s}{Millones de operaciones por segundo, sumando todos los hilos.}
+  \end{columns}
+  \note{Antes de seguir, seis términos que vamos a usar. Wait-free es la garantía fuerte: cada operación termina sí o sí. Lock-free es la débil: alguien avanza, pero yo puedo quedarme reintentando. CAS es la instrucción que falla si otro cambió el valor. Y reclamación diferida es lo que el paper evita: liberar tarde a cambio de memoria.}
+\end{frame}
+
+\begin{frame}{Medimos con pilas concurrentes: $n$ pilas y $u$\,\% de actualizaciones}
+  \begin{columns}[T]
+    \column{0.50\textwidth}
+    \tarjeta{hoja}{Caudal (Figura 5 del paper)}{%
+      Cada hilo repite: con probabilidad $u$, \textbf{actualiza} (saca un valor de una pila al azar y lo mete en otra); si no, \textbf{lee} la cima de una pila al azar. Cada combinación $(n, u)$ es un \emph{panel}:
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item $n=1$: todos contra una pila (\textbf{contención extrema}).
+        \item $n=10$: la contención se reparte.
+        \item $n=10^6$: recorrido aleatorio por \textbf{memoria} (desborda la caché).
+      \end{itemize}}
+    \vspace{3pt}
+    \tarjeta{hoja}{Latencia (Figura 6 del paper)}{%
+      1 hilo medido y $p-1$ hilos haciendo \texttt{store} sin parar. Se mide \texttt{load}, \texttt{store} y \texttt{store-del} (un \texttt{store} que además libera el objeto anterior).}
+    \column{0.47\textwidth}
+    \tarjeta{acento}{Dos máquinas}{%
+      \textbf{Core Ultra 9 285} (híbrido): 8 P-cores + 16 E-cores en 4 clústeres con L2 compartida; 1 módulo DDR5.\\[3pt]
+      \textbf{Core i5-10400} (homogéneo): 6 núcleos, 12 hilos SMT, DDR4.}
+    \vspace{4pt}
+    \tarjeta{tinta}{Cómo reportamos}{%
+      Mediana y [mín--máx] de 3 rondas de 2\,s. Dispersión típica del 2\,\%, hasta un 12\,\%. Solo comparamos algoritmos medidos en la misma campaña.}
+  \end{columns}
+  \note{Cada panel de resultados es una combinación de número de pilas y porcentaje de actualizaciones. Con una sola pila medimos contención; con un millón de pilas medimos sobre todo el acceso a memoria. La prueba de latencia mide un hilo mientras los demás escriben. Usamos dos máquinas, una híbrida y una homogénea. Como hicimos pocas rondas, solo damos por buena una diferencia si supera claramente la dispersión.}
+\end{frame}
+
+\begin{frame}{De dónde salen las pruebas y los algoritmos que comparamos}
+  \scriptsize
+  \renewcommand{\arraystretch}{1.18}
+  \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Pieza} & \textbf{Qué es} & \textbf{De dónde sale} \\
+    \midrule
+    Artefacto oficial & Paquete para reproducir las Figuras 5 y 6 (Docker, Ubuntu 22.04, \texttt{g++-12}) & Zenodo, DOI \texttt{10.5281/zenodo.11775182}; lo compilamos sin Docker \\
+    \texttt{bench\_stack} & Prueba de caudal con pilas de Treiber & Biblioteca CDRC de Anderson, Blelloch y Wei (\texttt{cmuparlay/concurrent\_deferred\_rc}) \\
+    \texttt{bench\_atomic\_shared\_ptrs} & Prueba de latencia con Google Benchmark & Repositorio \texttt{atomic\_shared\_ptr} de D.\ Anderson (CppCon 2023) \\
+    \texttt{bench\_basura}, ataque \S 5.1 & Memoria diferida; 1 escritor contra lectores & \textbf{Nuestros} \\
+    \midrule
+    \texttt{Autores} & Algoritmo del paper (\emph{wait-free}) & \texttt{cpp/atomic\_shared\_ptr.h} de de Wolff et al.\ (también hay versión Rust, no medida) \\
+    Anderson & \emph{Lock-free}; libera tarde con punteros de riesgo & \texttt{parlay::atomic\_shared\_ptr} (CppCon 2023) \\
+    Folly & \emph{Lock-free}; CAS de 64 bits, cuenta de 32 bits & \texttt{folly::atomic\_shared\_ptr} de Meta, commit \texttt{8a9b2220} \\
+    Williams & \emph{Lock-free}; CAS de 128 bits & \texttt{github.com/anthonywilliams/atomic\_shared\_ptr} (solo en la réplica) \\
+    Libstdc++ & Con candados & \texttt{std::atomic<std::shared\_ptr<T>>} de GCC 12 \\
+    \texttt{v1}, \texttt{v2} & Nuestros cambios al C++ de los autores & Añadidos como algoritmos nuevos en los mismos binarios \\
+    \bottomrule
+  \end{tabularx}
+  \fuente{Todos se compilan en el mismo ejecutable y se eligen con una opción (\texttt{-{}-alg=ivo}, \texttt{-{}-alg=ivo-v2}\dots): misma pila, mismo asignador y mismas opciones de compilación.}
+  \note{Es importante saber de dónde sale cada pieza. La prueba de caudal no es de los autores del paper: es de la biblioteca CDRC de Anderson y su grupo, y la de latencia, del repositorio de Anderson. Los autores añadieron ahí su implementación, y nosotros añadimos v1 y v2 de la misma forma. Como todo está en el mismo ejecutable, las diferencias medidas solo pueden venir del puntero atómico.}
+\end{frame}
+
+\begin{frame}{La réplica confirma la corrección; el liderazgo en $n=10^6$ no se reproduce}
+  \begin{columns}[T]
+    \column{0.24\textwidth}\tarjeta{ok}{9 se reproducen}{0 \emph{use-after-free}; recarga holgada (máx.\ 8 reintentos con $P=32$); 0 bloques diferidos frente a $\approx$29\,000 de Anderson; \texttt{load} más rápido.}
+    \column{0.24\textwidth}\tarjeta{hoja}{2 en parte}{Se cumplen solo en algunos paneles o cortes.}
+    \column{0.24\textwidth}\tarjeta{mal}{3 no se reproducen}{Entre ellas, la gran ventaja sobre Folly ya con 1 hilo y el \textbf{liderazgo en $n=10^6$}.}
+    \column{0.24\textwidth}\tarjeta{gris}{1 sin confirmar}{No pudimos medirla en las mismas condiciones.}
+  \end{columns}
+  \vspace{10pt}
+  \centering{\normalsize Pregunta que guía el resto: \dest{¿el fallo en $n=10^6$ es del algoritmo o del código C++?}}
+  \fuente{15 afirmaciones del paper; 14\,158 corridas de la réplica en el Ultra 9 y el i5.}
+  \note{Contrastamos las quince afirmaciones del paper. La corrección y las garantías se reproducen. Lo que no se reproduce es parte de las ventajas de rendimiento, en particular el liderazgo con un millón de pilas. Esa discrepancia es la que vamos a explicar.}
+\end{frame}
+
+\begin{frame}{En Arrow Lake, dónde corre cada hilo cambia lo que medimos}
+  \centering
+  \resizebox{0.86\linewidth}{!}{%
+  \begin{tikzpicture}[
+    pcore/.style={rectangle, rounded corners=3pt, draw=hoja, fill=hoja!12, font=\tiny\bfseries, minimum width=1.18cm, minimum height=0.52cm, align=center},
+    ecore/.style={rectangle, rounded corners=2pt, draw=ok, fill=ok!12, font=\tiny, minimum width=0.56cm, minimum height=0.40cm, align=center},
+    cluster/.style={rectangle, rounded corners=4pt, draw=ok!80!black, fill=suavev, inner sep=4pt},
+    bus/.style={rectangle, rounded corners=3pt, draw=tinta, fill=suave, font=\scriptsize\bfseries, minimum width=15.6cm, minimum height=0.46cm, align=center}
+  ]
+    \foreach \i in {0,...,7} { \node[pcore] (p\i) at (\i*1.95, 2.20) {P\i\\{\tiny L2 propia}}; }
+    \node[bus] (l3) at (6.82, 1.25) {Anillo y caché L3 compartida (36\,MB) \quad$\longleftrightarrow$\quad 1$\times$32\,GB DDR5-5600};
+    \foreach \c/\lbl in {0/E0 (8--11), 1/E1 (12--15), 2/E2 (16--19), 3/E3 (20--23)} {
+      \begin{scope}[shift={(\c*4.0 + 0.12, -0.35)}]
+        \node[cluster, minimum width=3.45cm, minimum height=0.95cm] (ec\c) at (0.85, 0.06) {};
+        \node[font=\tiny\bfseries\color{ok!80!black}] at (0.85, 0.36) {\lbl\ $\cdot$ L2 compartida};
+        \foreach \x in {-0.42,0.42,1.26,2.10} { \node[ecore] at (\x, 0.0) {E}; }
+      \end{scope}
+    }
+    \draw[{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, color=mal, thick] (p0.south) -- (p0.south |- l3.north);
+    \draw[{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, color=mal, thick] (p7.south) -- (p7.south |- l3.north);
+    \node[font=\tiny\bfseries\color{mal}, fill=white, inner sep=1.5pt] at (3.95, 1.72) {P$\leftrightarrow$P: \textbf{86{,}3\,ns} \quad|\quad P$\leftrightarrow$E: \textbf{67{,}4\,ns}};
+    \foreach \c in {0,1,2,3} { \draw[{Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}, color=ok!80!black, thick] (ec\c.north) -- (ec\c.north |- l3.south); }
+    \node[font=\tiny\bfseries\color{ok!80!black}, fill=white, inner sep=1.5pt] at (7.0, 0.60) {E$\leftrightarrow$E mismo clúster: \textbf{35{,}0\,ns} \quad|\quad E$\leftrightarrow$E distinto clúster: \textbf{47{,}4\,ns}};
+  \end{tikzpicture}}
+  \vspace{6pt}
+  \begin{columns}[T]
+    \column{0.32\textwidth}\tarjeta{hoja}{Topología}{Sacar 2--4 hilos de un clúster L2 le cuesta a \texttt{Autores} un 43--54\,\%. Es lo esperable: comparten L2.}
+    \column{0.32\textwidth}\tarjeta{acento}{Afinidad}{Sin fijarla, \texttt{load} mezcla dos distribuciones: $\approx$414\,ns en P-core y $\approx$1\,400\,ns en E-core.}
+    \column{0.32\textwidth}\tarjeta{mal}{\texttt{PAUSE}}{Añadirlo al reintento del CAS cuesta hasta un 37\,\%: tarda $\sim$140 ciclos desde Skylake.}
+  \end{columns}
+  \note{En este procesador, dos núcleos pequeños del mismo clúster se comunican más rápido que dos núcleos grandes. Eso no es una paradoja: comparten la caché L2. La lección práctica es que en una CPU híbrida hay que fijar en qué núcleo corre cada hilo, o las latencias mezclan dos poblaciones. Y que la instrucción PAUSE, recomendada tradicionalmente, aquí empeora el reintento.}
+\end{frame}
+
+% ==============================================================================
+% BLOQUE 2 — LAS DOS MEJORAS
+% ==============================================================================
+\bloque{acento}{2}
+
+\begin{frame}[fragile]{El C++ del artefacto no hace lo que su propia versión Rust}
+  \begin{columns}[T]
+    \column{0.49\textwidth}
+    {\small\bfseries\color{ok}Rust de los autores (\texttt{rust/src/arc.rs})}
+    {\scriptsize
+\begin{verbatim}
+pub struct ArcObject<T> {   // contador + dato juntos
+  reference_count: AtomicUsize,
+  pub value: T }
+pub struct Arc<T> { pointer: NonNull<ArcObject<T>> }
+                              // un puntero: 8 B
+pub fn compare_and_set(&self,
+    current: Option<&Arc<T>>, // por referencia
+    new_arc: Option<&Arc<T>>) -> bool
+\end{verbatim}}
+    \column{0.49\textwidth}
+    {\small\bfseries\color{mal}C++ de los autores (\texttt{cpp/atomic\_shared\_ptr.h})}
+    {\scriptsize
+\begin{verbatim}
+shared_ptr { T* ptr; ptr_control_block<T>* cb; }
+                              // dos punteros: 16 B
+make_shared(args) {
+  auto ptr = new T(args...);  // reserva 1
+  return shared_ptr(ptr); }   // reserva 2: bloque
+bool compare_and_set(
+    shared_ptr<T> expected,   // por valor:
+    shared_ptr<T> new_ptr)    // copias atómicas
+\end{verbatim}}
+  \end{columns}
+  \vspace{6pt}
+  \centering{\small \texttt{v1} y \texttt{v2} \dest{no cambian el algoritmo}: acercan el C++ a lo que los autores ya hacían en Rust. \color{gris}(Rust no se midió: todas las comparaciones son en C++.)}
+  \note{El paquete de los autores trae dos implementaciones del mismo algoritmo, en Rust y en C++. En Rust ya juntan contador y dato y reciben los punteros por referencia; en C++ no. El benchmark oficial es en C++, así que estas diferencias de implementación pueden pesar en los resultados. Nuestras dos mejoras alinean el C++ con su versión Rust.}
+\end{frame}
+
+\begin{frame}[fragile]{\texttt{v1}: comprobar antes de reservar y no copiar}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    {\scriptsize
+\begin{verbatim}
+// Original
+bool compare_and_set(shared_ptr<T> expected,
+                     shared_ptr<T> new_ptr, ...) {
+  new_cb->rc_increment(MAX_WEIGHT - 1); // reserva
+  ...
+  if (observed_cb != expected.control_block) {
+    new_cb->rc_decrement(MAX_WEIGHT);   // deshace
+    return false; }
+
+// v1
+bool compare_and_set(const shared_ptr<T>& expected,
+                     shared_ptr<T>&& new_ptr, ...) {
+  observed = tagged_pointer.load(...);
+  if (unpack_ptr(observed) != expected.control_block)
+    return false;                      // mira antes
+  new_cb->rc_increment_...(delta);     // y reserva
+\end{verbatim}}
+    \column{0.45\textwidth}
+    \begin{itemize}\setlength{\itemsep}{5pt}
+      \item Cada copia de un \texttt{shared\_ptr} es un incremento atómico, y su destrucción un decremento.
+      \item Con reservar y deshacer, son \textbf{hasta 6 operaciones atómicas de más} por intento fallido.
+      \item \texttt{v1}: paso por referencia + comprobación previa (\emph{test-and-test-and-set}) + incremento \texttt{relaxed} si ya hay referencia viva.
+    \end{itemize}
+  \end{columns}
+  \note{El primer cambio está en compare-and-set. El original copiaba dos punteros compartidos en cada llamada y reservaba peso antes de saber si el CAS podía salir bien. v1 pasa los argumentos por referencia y mira primero. Solo afecta a las escrituras, así que esperamos ganancia sobre todo con mucha contención.}
+\end{frame}
+
+\begin{frame}{\texttt{v2}: contador y objeto en una sola reserva de 32\,B}
+  \centering
+  \begin{tikzpicture}[node distance=0.3cm]
+    \node[font=\small\bfseries\color{mal}, anchor=west] at (0, 2.15) {Original: 2 reservas y 2 saltos por nodo};
+    \node[membox=mal, minimum width=2.6cm] (sp0) at (1.4, 1.35) {\texttt{shared\_ptr}\\16\,B: \texttt{ptr}, \texttt{cb}};
+    \node[membox=gris, minimum width=3.0cm] (cb0) at (5.6, 1.35) {\texttt{ptr\_control\_block}\\\texttt{rc}, \texttt{ptr}};
+    \node[membox=gris, minimum width=2.8cm] (nd0) at (9.8, 1.35) {\texttt{Node}\\\texttt{t}, \texttt{next}: 24\,B};
+    \draw[arr] (sp0) -- (cb0); \draw[arr] (cb0) -- (nd0);
+    \node[font=\small\bfseries\color{ok}, anchor=west] at (0, 0.35) {\texttt{v2}: 1 reserva de 32\,B y 1 salto};
+    \node[membox=ok, minimum width=2.6cm] (sp2) at (1.4, -0.45) {\texttt{shared\_ptr}\\\textbf{8\,B}: solo \texttt{cb}};
+    \node[membox=ok, minimum width=7.0cm] (cb2) at (7.7, -0.45) {\texttt{ptr\_control\_block<Node>}: \textbf{32\,B}\\\texttt{rc} 8\,B $|$ \texttt{Node(t, next)} 16\,B $|$ \texttt{is\_inplace} 1\,B + 7 de relleno};
+    \draw[arr] (sp2) -- (cb2);
+  \end{tikzpicture}
+  \vspace{10pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}\tarjeta{ok}{Qué gana}{Una línea de caché y una reserva menos por nodo; \texttt{load()} ya no sigue un segundo puntero. Es lo que dibuja el propio paper (Fig.~1a).}
+    \column{0.48\textwidth}\tarjeta{mal}{Qué cuesta}{Con \texttt{shared\_ptr<T>(new T)} la unión reserva \texttt{sizeof(T)} aunque el objeto viva fuera: duplica la memoria de \texttt{T}. El original \textbf{no} usa funciones virtuales.}
+  \end{columns}
+  \note{El segundo cambio es de memoria. El original hacía dos reservas por objeto y su puntero compartido medía dieciséis bytes. v2 mete el objeto dentro del bloque de control, como hacen Rust, Anderson y la biblioteca estándar. En el benchmark el bloque completo mide treinta y dos bytes. Ojo: en versiones anteriores dijimos que el original tenía vtable; no la tiene.}
+\end{frame}
+
+% ==============================================================================
+% BLOQUE 3 — RESULTADOS, VALIDACIÓN Y CIERRE
+% ==============================================================================
+\bloque{ok}{3}
+
+\begin{frame}{Con una sola reserva, el mismo algoritmo gana un 39\,\% en $n=10^6$}
+  \begin{columns}[c]
+    \column{0.64\textwidth}
+    \centering\includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{escalado_n1M_y_n1u50.png}
+    \column{0.34\textwidth}
+    \begin{itemize}\setlength{\itemsep}{6pt}
+      \item 24 hilos: \texttt{v2} pasa de \textbf{47{,}3 a 66{,}0\,Mop/s} (+39\,\%) y supera a Anderson (50{,}6).
+      \item 1 hilo: de 3{,}13 a 5{,}65 (+81\,\%).
+      \item Memoria residente: de 1\,075 a \bien{760\,MiB} ($-29\,\%$).
+      \item \texttt{v1} solo aporta un +4\,\%: aquí el límite es la memoria, no el CAS.
+    \end{itemize}
+  \end{columns}
+  \fuente{Core Ultra 9 285, campaña v1/v2, mediana de 3 rondas. Panel derecho: con una sola pila todos caen al pasar de 1 a 6 hilos.}
+  \note{Con un millón de pilas, el cuello de botella es la memoria. Juntar contador y objeto ahorra un acceso por nodo, y el mismo algoritmo pasa a liderar el panel que en la réplica no lideraba. Además usa casi un tercio menos de memoria. v1 casi no cambia nada aquí, lo que encaja con que solo toca las escrituras.}
+\end{frame}
+
+\begin{frame}{\dots pero esa campaña midió bajo: frente a la réplica, la ganancia es del 21\,\%}
+  \begin{columns}[c]
+    \column{0.62\textwidth}
+    \centering\includegraphics[width=\linewidth,height=0.68\textheight,keepaspectratio]{linea_base_n1M.pdf}
+    \column{0.36\textwidth}
+    \begin{itemize}\setlength{\itemsep}{6pt}
+      \item En la campaña v1/v2, los \textbf{cuatro} algoritmos comunes miden un 9--13\,\% menos que en la réplica: es el entorno, no el original.
+      \item \texttt{v2} frente al original: \textbf{+39\,\%} en la misma campaña y \textbf{+21\,\%} frente a la réplica.
+      \item Frente a Anderson: +30\,\% y +17\,\%.
+      \item La conclusión se mantiene con un efecto más prudente: \dest{el artefacto subestima su propio algoritmo}.
+    \end{itemize}
+  \end{columns}
+  \note{Esto lo encontramos al revisar. La línea base del original en la campaña de mejoras salió más baja que en la réplica, y lo mismo les pasó a Anderson, Folly y la biblioteca estándar. Por eso damos las dos cifras. Aun con la más prudente, v2 mejora claramente al original.}
+\end{frame}
+
+\begin{frame}{En los demás paneles la ganancia es pequeña y Anderson sigue delante con contención alta}
+  \begin{columns}[c]
+    \column{0.64\textwidth}
+    \centering\includegraphics[width=\linewidth,height=0.70\textheight,keepaspectratio]{ablacion_fig5_24h.png}
+    \column{0.34\textwidth}
+    \tarjeta{ok}{Donde ayuda}{$n=1$, $u=10/50\,\%$: \texttt{v1} +32/+44\,\%; \texttt{v2} +41/+58\,\%.\\$n=10$, $u=1\,\%$: \texttt{v2} +6\,\%.\\Supera a Folly en los 6 paneles.}
+    \vspace{4pt}
+    \tarjeta{mal}{Donde no}{Anderson gana en los 3 paneles de contención alta.\\Con $u=1\,\%$ y una pila, \texttt{v1} cae un 12\,\% sin causa conocida.}
+  \end{columns}
+  \note{Fuera del panel de memoria, las ganancias son modestas. Con una sola pila v1 y v2 ayudan porque el CAS se ejecuta mucho, pero Anderson sigue siendo el más rápido ahí. Y hay una caída de v1 que no sabemos explicar, porque con un uno por ciento de escrituras el CAS casi no se usa.}
+\end{frame}
+
+\begin{frame}{En el i5 se confirman $n=10$ y $n=10^6$, pero \texttt{v2} cae un 36\,\% con una sola pila}
+  \centering\includegraphics[width=\linewidth,height=0.58\textheight,keepaspectratio]{i5_v1v2_6paneles.pdf}
+  \par\vspace{2pt}
+  {\footnotesize \texttt{v2}: \bien{+32\,\%} y \bien{+45\,\%} en $n=10$, +12\,\% en $n=10^6$. \quad Con $n=1$, $u=1\,\%$: \malc{23{,}6 frente a 37{,}1} ($-36\,\%$), estable entre rondas; \texttt{v1} también cae, con rondas entre 25 y 41. Causa sin explicar: falta \texttt{perf c2c} con \texttt{storage} alineado a 64\,B.}
+  \note{En la máquina homogénea se repite la ganancia con diez pilas y con un millón. Pero con una sola pila y casi solo lecturas, v2 rinde un tercio menos que el original, y la caída es estable. Pensamos en compartición falsa de líneas de caché, pero los datos no la confirman. Lo dejamos como pregunta abierta.}
+\end{frame}
+
+\begin{frame}{\texttt{v2} agrava la inanición del escritor del \S 5.1}
+  \begin{columns}[c]
+    \column{0.58\textwidth}
+    \TablaAtaque
+    \column{0.40\textwidth}
+    \begin{itemize}\setlength{\itemsep}{6pt}
+      \item Un escritor hace CAS mientras los demás solo leen.
+      \item Desde un E-core, el escritor del original ya cae de 779 a \textbf{98{,}7\,Kops/s}.
+      \item Con \texttt{v2} baja a \malc{44{,}4} en el Ultra 9 y de 849 a \malc{526} en el i5.
+      \item Hipótesis sin comprobar: su \texttt{load()} más rápido cambia el peso más a menudo.
+    \end{itemize}
+  \end{columns}
+  \note{Esta es la limitación que los autores declaran en la sección 5.1: un escritor puede quedarse reintentando mientras los lectores cambian el peso. En el procesador híbrido es peor si el escritor está en un núcleo lento. Y v2 lo empeora en las dos máquinas. Es un coste real de la mejora y hay que decirlo.}
+\end{frame}
+
+\begin{frame}{Verificación y una corrección de orden de memoria}
+  \begin{columns}[T]
+    \column{0.32\textwidth}\tarjeta{ok}{Sanitizers}{\texttt{v1}, \texttt{v2}, \texttt{v1p} y \texttt{v2p}: 0 errores con ASan+UBSan y TSan, incluida una recarga forzada con $P=32$, $C=64$ (28{,}45\,M operaciones).}
+    \column{0.32\textwidth}\tarjeta{ok}{Memoria diferida}{\texttt{bench\_basura}: \texttt{v1} y \texttt{v2} quedan bajo la cota (51--54 bloques con 24 hilos, cota 122), como el original. Anderson: 25\,021--30\,701.}
+    \column{0.32\textwidth}\tarjeta{acento}{Corrección}{Con \texttt{success\_order = acquire}, el incremento podía quedar detrás de la publicación (ARM64). Ahora es \texttt{acquire}. Los benchmarks usan \texttt{seq\_cst}: \textbf{las mediciones no cambian}.}
+  \end{columns}
+  \vspace{8pt}
+  \fuente{Tras la corrección, \texttt{v1} y \texttt{v2} se volvieron a probar con ASan, UBSan y TSan (\texttt{g++-12}, C++20) sin avisos. Una verificación sistemática bajo memoria débil (GenMC) queda pendiente.}
+  \note{Todas las variantes pasan los sanitizers y no acumulan memoria. Las revisiones encontraron un caso de orden de memoria mal cubierto, cuando se pide orden acquire en el CAS. Ya está corregido y probado. Como los benchmarks usan el orden secuencial por defecto, los números no cambian.}
+\end{frame}
+
+\begin{frame}{Qué no podemos afirmar todavía}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{enumerate}\setlength{\itemsep}{6pt}
+      \item \textbf{Pocas rondas:} 3 de 2\,s, con dispersión de hasta un 12\,\%.
+      \item \textbf{Una sola máquina híbrida}, que ya no está disponible: lo de P/E no se puede repetir.
+      \item \textbf{La línea base deriva} un 9--13\,\% entre campañas en $n=10^6$.
+    \end{enumerate}
+    \column{0.48\textwidth}
+    \begin{enumerate}\setcounter{enumi}{3}\setlength{\itemsep}{6pt}
+      \item \textbf{Frecuencia y memoria:} gobernador \texttt{powersave}, 66--88\,°C y un solo canal DDR5.
+      \item \textbf{Memoria débil:} x86 oculta errores de orden; falta GenMC.
+      \item \textbf{Regresiones sin explicar:} \texttt{v1} ($-12$ / $-19\,\%$) y \texttt{v2} en el i5 ($-36\,\%$) con $n=1$, $u=1\,\%$.
+    \end{enumerate}
+  \end{columns}
+  \note{Somos explícitos con los límites. Hicimos pocas rondas y la máquina híbrida ya no está disponible. La línea base cambió entre campañas. Y hay tres caídas que no sabemos explicar. Nada de esto invalida el resultado principal, pero acota cuánto podemos afirmar.}
+\end{frame}
+
+\begin{frame}{Resumen de lo que vimos}
+  \begin{columns}[T]
+    \column{0.32\textwidth}
+    \tarjeta{ok}{Se confirma}{%
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item El algoritmo es correcto y no difiere memoria.
+        \item \texttt{v2} gana en $n=10^6$: +39\,\% (campaña), +21\,\% (réplica), $-29\,\%$ memoria.
+        \item \texttt{v2} gana con $n=10$ en el i5 (+32 y +45\,\%).
+      \end{itemize}}
+    \column{0.32\textwidth}
+    \tarjeta{mal}{No se confirma}{%
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \texttt{v2} cae un 36\,\% con una pila en el i5.
+        \item \texttt{v1} cae con $u=1\,\%$ en las dos máquinas.
+        \item Anderson sigue delante con contención alta.
+        \item \texttt{v2} agrava la inanición del escritor.
+      \end{itemize}}
+    \column{0.32\textwidth}
+    \tarjeta{hoja}{Sobre cómo medir}{%
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item En una CPU híbrida hay que fijar la afinidad.
+        \item La línea base cambió entre campañas: damos las dos cifras.
+        \item Pocas rondas: diferencias pequeñas no cuentan.
+      \end{itemize}}
+  \end{columns}
+  \note{Antes de concluir, repasamos en una diapositiva lo que vimos: lo que se confirma, lo que no y lo que aprendimos sobre cómo medir. Lo más sólido es la ganancia de v2 con un millón de pilas. Lo más preocupante es la caída con una sola pila en el i5.}
+\end{frame}
+
+\begin{frame}{Tres conclusiones}
+  \begin{enumerate}\setlength{\itemsep}{9pt}
+    \item \textbf{La réplica confirma el algoritmo, pero la topología cambia lo que se mide:} en una CPU híbrida hay que fijar la afinidad.
+    \item \textbf{En $n=10^6$ el problema era el código C++, no el algoritmo:} con una sola reserva, como su versión Rust, gana un \dest{21--39\,\%} y usa un \dest{29\,\%} menos de memoria.
+    \item \textbf{Corregir el código no lo resuelve todo:} Anderson sigue delante con contención alta, hay regresiones sin explicar y \texttt{v2} agrava la inanición del escritor.
+  \end{enumerate}
+  \vspace{6pt}
+  \tarjeta{gris}{Trabajo futuro}{\texttt{perf c2c} con \texttt{storage} alineado; causa de la caída de \texttt{v1}; campaña de 10--15 rondas en el i5 con el binario de la réplica como referencia; GenMC. El camino lento para el \S 5.1 queda como \textbf{propuesta sin evaluar} (anexo E). La capa de eliminación por clúster L2 no la presentamos: acelera la pila, no el conteo.}
+  \note{Cerramos con una frase por pregunta. Primero, el algoritmo se sostiene, pero medir en una CPU híbrida exige cuidado. Segundo, la discrepancia en el panel de memoria era de implementación. Tercero, la mejora tiene costes que todavía no entendemos del todo. Mencionamos las otras dos ideas que exploramos y por qué no las presentamos como mejoras.}
+\end{frame}
+
+% ==============================================================================
+% ANEXO
+% ==============================================================================
+\appendix
+\bloque{gris}{3}
+
+\begin{frame}{Anexo A. Caudal en el Ultra 9 a 24 hilos (todas las variantes)}
+  \scriptsize
+  \TablaRendimientoUltra
+\end{frame}
+
+\begin{frame}{Anexo B. Latencia con afinidad fija en el Ultra 9}
+  \scriptsize
+  \TablaLatencia
+\end{frame}
+
+\begin{frame}{Anexo C. Caudal en el i5-10400 a 12 hilos}
+  \scriptsize
+  \TablaIcinco
+\end{frame}
+
+\begin{frame}{Anexo D. Línea base, memoria diferida y sobresuscripción}
+  \begin{columns}[T]
+    \column{0.48\textwidth}\scriptsize\TablaLineaBase
+    \column{0.48\textwidth}\scriptsize\TablaSobresuscripcion\TablaBasura
+  \end{columns}
+\end{frame}
+
+\bloque{acento}{2}
+\begin{frame}{Anexo E. Propuesta: tras $K$ fallos, los lectores dejan de mover la palabra}
+  \centering
+  \resizebox{0.96\linewidth}{!}{%
+  \begin{tikzpicture}
+    \node[membox=hoja, text width=4.6cm] (r) at (0,0) {\textbf{Camino rápido} (= \texttt{v2})\\lectores: \texttt{fetch\_sub} sobre la palabra\\escritor: CAS, falla si cambió el peso};
+    \node[membox=mal, text width=3.1cm] (a) at (5.0,0) {\textbf{Anuncio}\\$K$ fallos por lectores\\$\Rightarrow$ \texttt{slow\_writers++}};
+    \node[membox=ok, text width=5.4cm] (l) at (10.2,0) {\textbf{Camino lento} (lectores)\\1.\ leen el puntero\\2.\ lo publican en su ranura de riesgo\\3.\ releen la celda\\4.\ suman 1 al contador del bloque};
+    \draw[arr] (r) -- (a); \draw[arr] (a) -- (l);
+    \node[font=\footnotesize, below=0.15cm of l, text width=5.4cm, align=center] {la palabra no se mueve $\Rightarrow$ el CAS entra $\Rightarrow$ \texttt{slow\_writers-{}-}};
+  \end{tikzpicture}}
+  \vspace{4pt}
+  \footnotesize
+  \begin{tabularx}{0.92\linewidth}{@{}l >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Operación} & \textbf{Camino rápido} & \textbf{Camino lento} \\
+    \midrule
+    \texttt{load} & \emph{wait-free}, como \texttt{v2} & \malc{\emph{lock-free}}: «sumar 1 si no es 0» reintenta sin cota \\
+    \texttt{compare\_and\_set} & \emph{lock-free} (\S 5.1) & \bien{$O(P)$ fallos por lectores} tras el anuncio$^{*}$ \\
+    Liberación & inmediata & \malc{diferida} mientras una ranura protege el bloque$^{*}$ \\
+    \bottomrule
+  \end{tabularx}
+  \fuente{$^{*}$ Argumento informal, sin demostración. Basado en Kogan y Petrank (camino rápido y lento) y en los punteros de riesgo de Michael.}
+  \note{Si preguntan si la inanición se puede resolver: esta es nuestra propuesta, que no hemos evaluado. Cuando el escritor falla varias veces por culpa de los lectores, levanta una bandera. Los lectores que la ven dejan de modificar la palabra y usan un puntero de riesgo, así que el CAS del escritor entra. El precio es que, mientras dura, la lectura deja de ser wait-free y la liberación se retrasa.}
+\end{frame}
+
+\begin{frame}{Anexo E. Prototipo: el escritor gana y los lectores pagan}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \scriptsize\TablaPrototipo
+    \column{0.45\textwidth}
+    \tarjeta{mal}{El prototipo tenía errores}{Sin barrera \texttt{seq\_cst}, retenía bloques, registro global, contaba fallos espurios y cambió las constantes. Las cifras solo indican la \textbf{forma} del compromiso.}
+    \vspace{3pt}
+    \tarjeta{ok}{Para evaluarlo de verdad}{Diseño corregido; barrido de $K$ (escritor frente a lectores); memoria retenida durante el ataque; GenMC. Para acotar al lector: «sumar 1 si no es 0» \emph{wait-free} (Parkinson et al.).}
+  \end{columns}
+  \note{Un prototipo con errores ya mostraba el compromiso: el escritor en un núcleo lento duplica su caudal y su cola baja de 259 a 14 microsegundos, pero los lectores pierden un tercio. En el i5 pasa lo mismo. Por eso lo presentamos como propuesta y no como mejora: antes hay que corregir el diseño y medir la curva completa.}
+\end{frame}
+
+\end{document}

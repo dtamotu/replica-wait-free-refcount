@@ -283,7 +283,13 @@ class atomic_shared_ptr {
     // Paso 2: solo si el puntero coincide, reservar el peso en new_cb.
     constexpr uint64_t delta = ConsumeNew ? (kCombinedCount - 1) : kCombinedCount;
     if (new_cb != nullptr) {
-      if (success_order == std::memory_order_relaxed) {
+      // Corrección 2026-12-02: si el CAS de publicación no tiene semántica release
+      // (relaxed, consume o acquire), el incremento debe ser acquire para que no se
+      // reordene después de publicar new_cb. Antes solo se cubría relaxed; con acquire
+      // el incremento relaxed podía quedar detrás del CAS en ARM64 / modelo C++.
+      // bench_stack usa seq_cst, así que las mediciones no pasan por esta rama.
+      if (success_order == std::memory_order_relaxed || success_order == std::memory_order_consume ||
+          success_order == std::memory_order_acquire) {
         new_cb->rc_increment_acquire(delta);
       } else {
         new_cb->rc_increment_relaxed(delta);
